@@ -1,6 +1,5 @@
 package com.example.data.ai
 
-import com.example.BuildConfig
 import com.example.data.prefs.AgentSettings
 import com.example.data.prefs.AiProvider
 import com.example.data.security.SecretBox
@@ -40,13 +39,20 @@ class AiModelClient(private val secretBox: SecretBox) {
         val stored = secretBox.getSecret(provider.secretKeyName).trim()
         if (stored.isNotEmpty()) return stored to KeySource.SECRET_BOX
         if (provider == AiProvider.GEMINI) {
-            val buildKey = runCatching { BuildConfig.GEMINI_API_KEY }.getOrDefault("").trim()
+            val buildKey = readOptionalBuildConfigGeminiKey()
             if (buildKey.isNotEmpty() && buildKey != "MY_GEMINI_API_KEY") {
                 return buildKey to KeySource.BUILD_CONFIG
             }
         }
         return "" to KeySource.NONE
     }
+
+    private fun readOptionalBuildConfigGeminiKey(): String =
+        runCatching {
+            val buildConfigClass = Class.forName("com.example.BuildConfig")
+            val field = buildConfigClass.getField("GEMINI_API_KEY")
+            (field.get(null) as? String).orEmpty().trim()
+        }.getOrDefault("")
 
     fun isConfigured(settings: AgentSettings): Boolean {
         val (key, _) = resolveKeyAndSource(settings.provider)
