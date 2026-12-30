@@ -1,0 +1,48 @@
+<resources>
+    <string name="app_name">Agent Jenny</string>
+    <string name="accessibility_service_label">Agent Jenny Screen Control</string>
+    <string name="accessibility_service_description">Allows Agent Jenny to read the visible screen layout and perform tap, type, scroll, and navigation actions only when you ask. Password fields are always masked and handed back to you.</string>
+
+    <!-- Navigation -->
+    <string name="tab_chat">Chat</string>
+    <string name="tab_routines">Routines</string>
+    <string name="tab_memory">Memory</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Chat -->
+    <string name="chat_title">Agent Jenny</string>
+    <string name="chat_empty_title">Hi, I\'m Agent Jenny.</string>
+    <string name="chat_empty_subtitle">Tell or speak what you need. I read screen layouts, plan each step, speak replies aloud, and pause for your OK before risky actions.</string>
+    <string name="chat_input_hint">Ask Agent Jenny to do something…</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_stop">Stop</string>
+    <string name="chat_voice_input">Voice input</string>
+    <string name="chat_new_session">Clear chat</string>
+    <string name="chat_inspect_screen">Inspect screen</string>
+    <string name="chat_setup_banner_title">Connect an AI model</string>
+    <string name="chat_setup_banner_body">Zero Firebase required. Add a Gemini, OpenAI, Claude, Grok, or local Ollama/LM Studio endpoint in Settings—encrypted with Android Keystore.</string>
+    <string name="chat_open_settings">Open Settings</string>
+
+    <!-- Routines -->
+    <string name="routines_title">Routines</string>
+    <string name="routines_subtitle">Automate contextual tasks with plain language or trigger templates.</string>
+    <string name="routines_empty_title">No routines yet</string>
+    <string name="routines_empty_body">Describe a routine in plain words or pick a trigger template to get started.</string>
+    <string name="routines_add">New routine</string>
+    <string name="routines_suggest">Suggest</string>
+    <string name="routines_run_now">Run</string>
+
+    <!-- Memory -->
+    <string name="memory_title">Memory</string>
+    <string name="memory_subtitle">Review, confirm, or edit what Agent Jenny remembers locally.</string>
+    <string name="memory_use_toggle">Use memory</string>
+    <string name="memory_auto_toggle">Remember from chats automatically</string>
+    <string name="memory_search_hint">Search memories…</string>
+    <string name="memory_empty_title">No memories stored</string>
+    <string name="memory_empty_body">Add preferences, contacts, or habits so Agent Jenny can tailor plans and routines.</string>
+    <string name="memory_add">Add memory</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_subtitle">Voice, encrypted keys, permissions, and RiskGuard safeguards.</string>
+</resources>

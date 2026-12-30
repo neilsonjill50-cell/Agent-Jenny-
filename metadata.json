@@ -1,0 +1,6 @@
+{
+  "name": "Agent Jenny",
+  "description": "Agent Jenny is an autonomous on-device Android phone agent with AccessibilityService screen control, female Text-to-Speech voice, RiskGuard safety checks, routines, memory, and multi-provider AI planning.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
