@@ -28,11 +28,13 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -49,6 +51,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.agent.ScreenSnapshot
+import com.example.data.prefs.ModelInfo
 import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.theme.MonoFontFamily
 
@@ -108,16 +111,21 @@ fun VoiceEqualizerBars(
         horizontalArrangement = Arrangement.spacedBy(2.5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        listOf(h1, h2, h3).forEach { height ->
-            Box(
-                modifier = Modifier
-                    .width(2.5.dp)
-                    .height(height.dp)
-                    .clip(CircleShape)
-                    .background(tint)
-            )
-        }
+        EqBar(h1, tint)
+        EqBar(h2, tint)
+        EqBar(h3, tint)
     }
+}
+
+@Composable
+private fun EqBar(heightDp: Float, tint: Color) {
+    Box(
+        modifier = Modifier
+            .width(2.5.dp)
+            .height(heightDp.dp)
+            .clip(CircleShape)
+            .background(tint)
+    )
 }
 
 @Composable
@@ -137,23 +145,28 @@ fun RiskBadge(
         color = bg,
         shape = RoundedCornerShape(8.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Shield,
-                contentDescription = null,
-                tint = fg,
-                modifier = Modifier.size(12.dp)
-            )
-            Text(
-                text = label.uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = fg
-            )
-        }
+        RiskBadgeContent(label = label, fg = fg)
+    }
+}
+
+@Composable
+private fun RiskBadgeContent(label: String, fg: Color) {
+    Row(
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Shield,
+            contentDescription = null,
+            tint = fg,
+            modifier = Modifier.size(12.dp)
+        )
+        Text(
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = fg
+        )
     }
 }
 
@@ -179,283 +192,414 @@ fun ScreenInspectorSheet(
     onOpenAccessibilitySettings: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sem = LocalSemanticColors.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Screen Tree Inspector",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Compressed Accessibility hierarchy seen by Agent Jenny",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                OutlinedButton(
-                    onClick = onRefresh,
-                    modifier = Modifier.testTag("inspector_refresh_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Refresh,
-                        contentDescription = "Refresh screen tree",
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Scan")
-                }
-            }
+        ScreenInspectorContent(
+            snapshot = snapshot,
+            accessibilityEnabled = accessibilityEnabled,
+            onRefresh = onRefresh,
+            onOpenAccessibilitySettings = onOpenAccessibilitySettings
+        )
+    }
+}
 
-            if (!accessibilityEnabled) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = sem.riskContainer,
-                    border = BorderStroke(1.dp, sem.risk.copy(alpha = 0.25f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.AccessibilityNew,
-                                contentDescription = null,
-                                tint = sem.risk
-                            )
-                            Text(
-                                text = "Accessibility Service Off",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = sem.risk
-                            )
-                        }
-                        Text(
-                            text = "Enable \"Agent Jenny Screen Control\" in Android Accessibility Settings to capture live window trees and perform tap/type/scroll actions.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Button(
-                            onClick = onOpenAccessibilitySettings,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            ),
-                            modifier = Modifier.testTag("inspector_enable_a11y_button")
-                        ) {
-                            Text("Open Accessibility Settings")
-                        }
-                    }
-                }
-            } else {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = sem.codeSurface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 140.dp, max = 380.dp)
-                ) {
-                    Text(
-                        text = snapshot?.compressedText ?: "Tap Scan to capture the current window.",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = MonoFontFamily
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .verticalScroll(rememberScrollState())
-                            .padding(14.dp)
-                    )
-                }
-            }
+@Composable
+private fun ScreenInspectorContent(
+    snapshot: ScreenSnapshot?,
+    accessibilityEnabled: Boolean,
+    onRefresh: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        ScreenInspectorHeader(onRefresh = onRefresh)
+        if (!accessibilityEnabled) {
+            AccessibilityOffBanner(onOpenSettings = onOpenAccessibilitySettings)
+        } else {
+            ScreenTreePreviewBox(text = snapshot?.compressedText)
         }
     }
 }
+
+@Composable
+private fun ScreenInspectorHeader(onRefresh: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Screen Tree Inspector",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Compressed Accessibility hierarchy seen by Agent Jenny",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        OutlinedButton(
+            onClick = onRefresh,
+            modifier = Modifier.testTag("inspector_refresh_button")
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Refresh,
+                contentDescription = "Refresh screen tree",
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text("Scan")
+        }
+    }
+}
+
+@Composable
+private fun AccessibilityOffBanner(onOpenSettings: () -> Unit) {
+    val sem = LocalSemanticColors.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = sem.riskContainer,
+        border = BorderStroke(1.dp, sem.risk.copy(alpha = 0.25f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        AccessibilityOffBannerBody(onOpenSettings = onOpenSettings)
+    }
+}
+
+@Composable
+private fun AccessibilityOffBannerBody(onOpenSettings: () -> Unit) {
+    val sem = LocalSemanticColors.current
+    Column(
+        modifier = Modifier.padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.AccessibilityNew,
+                contentDescription = null,
+                tint = sem.risk
+            )
+            Text(
+                text = "Accessibility Service Off",
+                style = MaterialTheme.typography.titleSmall,
+                color = sem.risk
+            )
+        }
+        Text(
+            text = "Enable \"Agent Jenny Screen Control\" in Android Accessibility Settings to capture live window trees and perform tap/type/scroll actions.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Button(
+            onClick = onOpenSettings,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ),
+            modifier = Modifier.testTag("inspector_enable_a11y_button")
+        ) {
+            Text("Open Accessibility Settings")
+        }
+    }
+}
+
+@Composable
+private fun ScreenTreePreviewBox(text: String?) {
+    val sem = LocalSemanticColors.current
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = sem.codeSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 140.dp, max = 380.dp)
+    ) {
+        Text(
+            text = text ?: "Tap Scan to capture the current window.",
+            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(14.dp)
+        )
+    }
+}
+
+data class ModelPickerState(
+    val providerName: String,
+    val selectedModelId: String,
+    val models: List<ModelInfo>,
+    val isFetching: Boolean,
+    val fetchError: String?
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModelPickerSheet(
     providerName: String,
     selectedModelId: String,
-    models: List<com.example.data.prefs.ModelInfo>,
+    models: List<ModelInfo>,
     isFetching: Boolean,
     fetchError: String?,
     onSelectModel: (String) -> Unit,
     onFetchLiveModels: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sem = LocalSemanticColors.current
-    var query by remember { mutableStateOf("") }
-    val filtered = remember(models, query) {
-        if (query.isBlank()) models
-        else models.filter {
-            it.id.contains(query, ignoreCase = true) ||
-                it.displayName.contains(query, ignoreCase = true) ||
-                it.group.contains(query, ignoreCase = true)
-        }
-    }
-    val grouped = remember(filtered) {
-        filtered.groupBy { it.group }
-    }
-
+    val state = ModelPickerState(
+        providerName = providerName,
+        selectedModelId = selectedModelId,
+        models = models,
+        isFetching = isFetching,
+        fetchError = fetchError
+    )
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        Column(
+        ModelPickerContent(
+            state = state,
+            onSelectModel = onSelectModel,
+            onFetchLiveModels = onFetchLiveModels,
+            onDismiss = onDismiss
+        )
+    }
+}
+
+@Composable
+private fun ModelPickerContent(
+    state: ModelPickerState,
+    onSelectModel: (String) -> Unit,
+    onFetchLiveModels: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sem = LocalSemanticColors.current
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(state.models, query) {
+        if (query.isBlank()) state.models
+        else state.models.filter {
+            it.id.contains(query, ignoreCase = true) ||
+                it.displayName.contains(query, ignoreCase = true) ||
+                it.group.contains(query, ignoreCase = true)
+        }
+    }
+    val grouped = remember(filtered) { filtered.groupBy { it.group } }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        ModelPickerHeader(
+            providerName = state.providerName,
+            modelCount = state.models.size,
+            isFetching = state.isFetching,
+            onFetchLiveModels = onFetchLiveModels
+        )
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Filter models (e.g. hydrogen, flash, pro)…") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "$providerName Models",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "${models.size} models available",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                OutlinedButton(
-                    onClick = onFetchLiveModels,
-                    enabled = !isFetching,
-                    modifier = Modifier.testTag("model_picker_fetch_button")
-                ) {
-                    if (isFetching) {
-                        androidx.compose.material3.CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Outlined.Refresh,
-                            contentDescription = "Fetch live models",
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Text("Fetch live")
-                }
-            }
-
-            androidx.compose.material3.OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Filter models (e.g. hydrogen, flash, pro)…") },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("model_picker_search")
+                .testTag("model_picker_search")
+        )
+        state.fetchError?.let { err ->
+            Text(
+                text = err,
+                style = MaterialTheme.typography.bodySmall,
+                color = sem.danger
             )
+        }
+        ModelPickerList(
+            grouped = grouped,
+            selectedModelId = state.selectedModelId,
+            onPick = { modelId ->
+                onSelectModel(modelId)
+                onDismiss()
+            }
+        )
+    }
+}
 
-            fetchError?.let { err ->
-                Text(
-                    text = err,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = sem.danger
+@Composable
+private fun ModelPickerHeader(
+    providerName: String,
+    modelCount: Int,
+    isFetching: Boolean,
+    onFetchLiveModels: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "$providerName Models",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "$modelCount models available",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        OutlinedButton(
+            onClick = onFetchLiveModels,
+            enabled = !isFetching,
+            modifier = Modifier.testTag("model_picker_fetch_button")
+        ) {
+            if (isFetching) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Outlined.Refresh,
+                    contentDescription = "Fetch live models",
+                    modifier = Modifier.size(16.dp)
                 )
             }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                grouped.forEach { (group, groupModels) ->
-                    SectionLabel(group)
-                    groupModels.forEach { model ->
-                        val isSelected = model.id == selectedModelId
-                        Surface(
-                            onClick = {
-                                onSelectModel(model.id)
-                                onDismiss()
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isSelected) sem.connectedContainer else MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isSelected) sem.connected.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = model.displayName,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (model.badge.isNotBlank()) {
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = if (isSelected) sem.connected.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHighest
-                                        ) {
-                                            Text(
-                                                text = model.badge.uppercase(),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (isSelected) sem.connected else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                                Text(
-                                    text = model.id,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                if (model.description.isNotBlank()) {
-                                    Text(
-                                        text = model.description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            Spacer(Modifier.width(6.dp))
+            Text("Fetch live")
         }
+    }
+}
+
+@Composable
+private fun ModelPickerList(
+    grouped: Map<String, List<ModelInfo>>,
+    selectedModelId: String,
+    onPick: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 420.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        grouped.forEach { (group, groupModels) ->
+            ModelGroupSection(
+                group = group,
+                models = groupModels,
+                selectedModelId = selectedModelId,
+                onPick = onPick
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModelGroupSection(
+    group: String,
+    models: List<ModelInfo>,
+    selectedModelId: String,
+    onPick: (String) -> Unit
+) {
+    SectionLabel(group)
+    models.forEach { model ->
+        ModelOptionCard(
+            model = model,
+            isSelected = model.id == selectedModelId,
+            onClick = { onPick(model.id) }
+        )
+    }
+}
+
+@Composable
+private fun ModelOptionCard(
+    model: ModelInfo,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    val sem = LocalSemanticColors.current
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (isSelected) sem.connectedContainer else MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(
+            1.dp,
+            if (isSelected) sem.connected.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        ModelOptionBody(model = model, isSelected = isSelected)
+    }
+}
+
+@Composable
+private fun ModelOptionBody(model: ModelInfo, isSelected: Boolean) {
+    Column(
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        ModelOptionHeader(model = model, isSelected = isSelected)
+        Text(
+            text = model.id,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (model.description.isNotBlank()) {
+            Text(
+                text = model.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModelOptionHeader(model: ModelInfo, isSelected: Boolean) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = model.displayName,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        if (model.badge.isNotBlank()) {
+            ModelBadgePill(badge = model.badge, isSelected = isSelected)
+        }
+    }
+}
+
+@Composable
+private fun ModelBadgePill(badge: String, isSelected: Boolean) {
+    val sem = LocalSemanticColors.current
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = if (isSelected) sem.connected.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHighest
+    ) {
+        Text(
+            text = badge.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isSelected) sem.connected else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
     }
 }

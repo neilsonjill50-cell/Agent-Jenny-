@@ -51,6 +51,7 @@ import com.example.data.prefs.AgentSettings
 import com.example.ui.theme.LocalSemanticColors
 
 private val MEMORY_CATEGORIES = listOf("Preference", "Profile", "Contact", "Habit", "Note")
+private val MEMORY_FILTERS = listOf("All", "Confirmed", "Pending")
 
 data class MemoryActions(
     val onSetUseMemory: (Boolean) -> Unit,
@@ -94,112 +95,21 @@ fun MemoryScreen(
             .widthIn(max = 760.dp)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.memory_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = stringResource(R.string.memory_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            MemoryHeader()
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 14.dp,
-                    bottom = 96.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Memory toggles (matching OpenPhoneUse)
-                item(key = "toggles") {
-                    MemoryTogglesCard(
-                        useMemory = settings.useMemory,
-                        autoRemember = settings.autoRemember,
-                        onSetUseMemory = actions.onSetUseMemory,
-                        onSetAutoRemember = actions.onSetAutoRemember
-                    )
-                }
-
-                // Search & Filters
-                item(key = "search") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            placeholder = { Text(stringResource(R.string.memory_search_hint)) },
-                            leadingIcon = {
-                                Icon(Icons.Outlined.Search, contentDescription = null)
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("memory_search_field")
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("All", "Confirmed", "Pending").forEach { chip ->
-                                FilterChip(
-                                    selected = filter == chip,
-                                    onClick = { filter = chip },
-                                    label = { Text(chip) }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (filtered.isEmpty()) {
-                    item(key = "empty") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 42.dp, horizontal = 24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Psychology,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(36.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.memory_empty_title),
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = stringResource(R.string.memory_empty_body),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                } else {
-                    items(filtered, key = { it.id }) { memory ->
-                        MemoryCard(
-                            memory = memory,
-                            onToggleConfirm = { actions.onToggleConfirmed(memory.id, !memory.confirmed) },
-                            onEdit = {
-                                editing = memory
-                                showDialog = true
-                            },
-                            onDelete = { actions.onDeleteMemory(memory) }
-                        )
-                    }
-                }
-            }
+            MemoryList(
+                filtered = filtered,
+                settings = settings,
+                query = query,
+                filter = filter,
+                onQueryChange = { query = it },
+                onFilterChange = { filter = it },
+                onEditMemory = { mem ->
+                    editing = mem
+                    showDialog = true
+                },
+                actions = actions
+            )
         }
 
         FloatingActionButton(
@@ -239,6 +149,131 @@ fun MemoryScreen(
 }
 
 @Composable
+private fun MemoryHeader() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 14.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.memory_title),
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Text(
+            text = stringResource(R.string.memory_subtitle),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun MemoryList(
+    filtered: List<MemoryEntity>,
+    settings: AgentSettings,
+    query: String,
+    filter: String,
+    onQueryChange: (String) -> Unit,
+    onFilterChange: (String) -> Unit,
+    onEditMemory: (MemoryEntity) -> Unit,
+    actions: MemoryActions
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item(key = "toggles") {
+            MemoryTogglesCard(
+                useMemory = settings.useMemory,
+                autoRemember = settings.autoRemember,
+                onSetUseMemory = actions.onSetUseMemory,
+                onSetAutoRemember = actions.onSetAutoRemember
+            )
+        }
+        item(key = "search") {
+            MemorySearchSection(
+                query = query,
+                filter = filter,
+                onQueryChange = onQueryChange,
+                onFilterChange = onFilterChange
+            )
+        }
+        if (filtered.isEmpty()) {
+            item(key = "empty") { MemoryEmptyState() }
+        } else {
+            items(filtered, key = { it.id }) { memory ->
+                MemoryCard(
+                    memory = memory,
+                    onToggleConfirm = { actions.onToggleConfirmed(memory.id, !memory.confirmed) },
+                    onEdit = { onEditMemory(memory) },
+                    onDelete = { actions.onDeleteMemory(memory) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemorySearchSection(
+    query: String,
+    filter: String,
+    onQueryChange: (String) -> Unit,
+    onFilterChange: (String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            placeholder = { Text(stringResource(R.string.memory_search_hint)) },
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("memory_search_field")
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MEMORY_FILTERS.forEach { chip ->
+                FilterChip(
+                    selected = filter == chip,
+                    onClick = { onFilterChange(chip) },
+                    label = { Text(chip) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemoryEmptyState() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 42.dp, horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Psychology,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(36.dp)
+        )
+        Text(
+            text = stringResource(R.string.memory_empty_title),
+            style = MaterialTheme.typography.titleMedium
+        )
+        Text(
+            text = stringResource(R.string.memory_empty_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
 private fun MemoryTogglesCard(
     useMemory: Boolean,
     autoRemember: Boolean,
@@ -252,33 +287,39 @@ private fun MemoryTogglesCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = stringResource(R.string.memory_use_toggle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Switch(checked = useMemory, onCheckedChange = onSetUseMemory)
-            }
+            MemoryToggleRow(
+                label = stringResource(R.string.memory_use_toggle),
+                checked = useMemory,
+                onCheckedChange = onSetUseMemory
+            )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = stringResource(R.string.memory_auto_toggle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                Switch(checked = autoRemember, onCheckedChange = onSetAutoRemember)
-            }
+            MemoryToggleRow(
+                label = stringResource(R.string.memory_auto_toggle),
+                checked = autoRemember,
+                onCheckedChange = onSetAutoRemember
+            )
         }
+    }
+}
+
+@Composable
+private fun MemoryToggleRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -299,71 +340,109 @@ private fun MemoryCard(
         ),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        MemoryCardBody(
+            memory = memory,
+            onToggleConfirm = onToggleConfirm,
+            onEdit = onEdit,
+            onDelete = onDelete
+        )
+    }
+}
+
+@Composable
+private fun MemoryCardBody(
+    memory: MemoryEntity,
+    onToggleConfirm: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Column(
+        modifier = Modifier.padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        MemoryCardHeader(memory = memory, onToggleConfirm = onToggleConfirm)
+        Text(
+            text = memory.content,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        MemoryCardActions(onEdit = onEdit, onDelete = onDelete)
+    }
+}
+
+@Composable
+private fun MemoryCardHeader(
+    memory: MemoryEntity,
+    onToggleConfirm: () -> Unit
+) {
+    val sem = LocalSemanticColors.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Surface(
-                        color = if (memory.confirmed) sem.connectedContainer else sem.riskContainer,
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = memory.category.uppercase(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (memory.confirmed) sem.connected else sem.risk,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                    Text(
-                        text = memory.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                IconButton(onClick = onToggleConfirm) {
-                    Icon(
-                        imageVector = Icons.Outlined.CheckCircle,
-                        contentDescription = if (memory.confirmed) "Confirmed memory" else "Confirm memory",
-                        tint = if (memory.confirmed) sem.connected else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-            }
+            MemoryCategoryBadge(category = memory.category, confirmed = memory.confirmed)
             Text(
-                text = memory.content,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = memory.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                IconButton(onClick = onEdit) {
-                    Icon(
-                        imageVector = Icons.Outlined.Edit,
-                        contentDescription = "Edit memory",
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        imageVector = Icons.Outlined.Delete,
-                        contentDescription = "Delete memory",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+        }
+        IconButton(onClick = onToggleConfirm) {
+            Icon(
+                imageVector = Icons.Outlined.CheckCircle,
+                contentDescription = if (memory.confirmed) "Confirmed memory" else "Confirm memory",
+                tint = if (memory.confirmed) sem.connected else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MemoryCategoryBadge(category: String, confirmed: Boolean) {
+    val sem = LocalSemanticColors.current
+    Surface(
+        color = if (confirmed) sem.connectedContainer else sem.riskContainer,
+        shape = RoundedCornerShape(8.dp)
+    ) {
+        Text(
+            text = category.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (confirmed) sem.connected else sem.risk,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
+    }
+}
+
+@Composable
+private fun MemoryCardActions(
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End
+    ) {
+        IconButton(onClick = onEdit) {
+            Icon(
+                imageVector = Icons.Outlined.Edit,
+                contentDescription = "Edit memory",
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        IconButton(onClick = onDelete) {
+            Icon(
+                imageVector = Icons.Outlined.Delete,
+                contentDescription = "Delete memory",
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }

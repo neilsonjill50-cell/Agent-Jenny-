@@ -336,32 +336,7 @@ private fun AgentJennyApp(viewModel: JennyViewModel) {
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 if (!useRail) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        windowInsets = WindowInsets.navigationBars
-                    ) {
-                        NAV_ITEMS.forEach { item ->
-                            val selected = activeTab == item.tab
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { viewModel.selectTab(item.tab) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                        contentDescription = stringResource(item.labelRes)
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = stringResource(item.labelRes),
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                },
-                                alwaysShowLabel = false,
-                                modifier = Modifier.testTag(item.tag)
-                            )
-                        }
-                    }
+                    AppBottomBar(activeTab = activeTab, onSelectTab = viewModel::selectTab)
                 }
             }
         ) { innerPadding ->
@@ -371,26 +346,7 @@ private fun AgentJennyApp(viewModel: JennyViewModel) {
                     .padding(innerPadding)
             ) {
                 if (useRail) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    ) {
-                        NAV_ITEMS.forEach { item ->
-                            val selected = activeTab == item.tab
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { viewModel.selectTab(item.tab) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                        contentDescription = stringResource(item.labelRes)
-                                    )
-                                },
-                                label = { Text(stringResource(item.labelRes)) },
-                                alwaysShowLabel = false,
-                                modifier = Modifier.testTag(item.tag)
-                            )
-                        }
-                    }
+                    AppNavRail(activeTab = activeTab, onSelectTab = viewModel::selectTab)
                 }
 
                 Box(
@@ -556,55 +512,124 @@ private fun AgentJennyApp(viewModel: JennyViewModel) {
     }
 
     unseenCrashReport?.let { crashText ->
-        AlertDialog(
-            onDismissRequest = viewModel::dismissUnseenCrash,
-            title = { Text("Previous crash detected") },
-            text = {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 120.dp, max = 320.dp)
-                ) {
-                    SelectionContainer {
-                        Text(
-                            text = crashText,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier
-                                .padding(10.dp)
-                                .verticalScroll(rememberScrollState())
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(
-                        onClick = { sharePlainText(context, crashText) },
-                        modifier = Modifier.testTag("crash_dialog_share_button")
-                    ) {
-                        Text("Share")
-                    }
-                    TextButton(
-                        onClick = { clipboard.setText(AnnotatedString(crashText)) },
-                        modifier = Modifier.testTag("crash_dialog_copy_button")
-                    ) {
-                        Text("Copy log")
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = viewModel::dismissUnseenCrash,
-                    modifier = Modifier.testTag("crash_dialog_dismiss_button")
-                ) {
-                    Text("Dismiss")
-                }
-            }
+        PreviousCrashDialog(
+            crashText = crashText,
+            onShare = { sharePlainText(context, crashText) },
+            onCopy = { clipboard.setText(AnnotatedString(crashText)) },
+            onDismiss = viewModel::dismissUnseenCrash
         )
     }
+}
+
+@Composable
+private fun AppBottomBar(activeTab: AppTab, onSelectTab: (AppTab) -> Unit) {
+    NavigationBar(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        windowInsets = WindowInsets.navigationBars
+    ) {
+        NAV_ITEMS.forEach { item ->
+            val selected = activeTab == item.tab
+            NavigationBarItem(
+                selected = selected,
+                onClick = { onSelectTab(item.tab) },
+                icon = {
+                    Icon(
+                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                        contentDescription = stringResource(item.labelRes)
+                    )
+                },
+                label = {
+                    Text(
+                        text = stringResource(item.labelRes),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                },
+                alwaysShowLabel = false,
+                modifier = Modifier.testTag(item.tag)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppNavRail(activeTab: AppTab, onSelectTab: (AppTab) -> Unit) {
+    NavigationRail(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        NAV_ITEMS.forEach { item ->
+            val selected = activeTab == item.tab
+            NavigationRailItem(
+                selected = selected,
+                onClick = { onSelectTab(item.tab) },
+                icon = {
+                    Icon(
+                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                        contentDescription = stringResource(item.labelRes)
+                    )
+                },
+                label = { Text(stringResource(item.labelRes)) },
+                alwaysShowLabel = false,
+                modifier = Modifier.testTag(item.tag)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PreviousCrashDialog(
+    crashText: String,
+    onShare: () -> Unit,
+    onCopy: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Previous crash detected") },
+        text = {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 120.dp, max = 320.dp)
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = crashText,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .padding(10.dp)
+                            .verticalScroll(rememberScrollState())
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(
+                    onClick = onShare,
+                    modifier = Modifier.testTag("crash_dialog_share_button")
+                ) {
+                    Text("Share")
+                }
+                TextButton(
+                    onClick = onCopy,
+                    modifier = Modifier.testTag("crash_dialog_copy_button")
+                ) {
+                    Text("Copy log")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("crash_dialog_dismiss_button")
+            ) {
+                Text("Dismiss")
+            }
+        }
+    )
 }
