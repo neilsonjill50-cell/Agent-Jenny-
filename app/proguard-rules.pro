@@ -24,6 +24,11 @@
 # Keep diagnostics readable in release crash reports.
 -keep class com.example.diagnostics.** { *; }
 
+# Keep ListenableFuture and AndroidX concurrent futures intact for R8 release builds
+# (required by ProfileInstaller / ProfileVerifier running on a background thread after startup).
+-keep interface com.google.common.util.concurrent.ListenableFuture { *; }
+-keep class androidx.concurrent.futures.** { *; }
+
 # Keep Compose / Coroutines / OkHttp optional JVM warnings clean.
 -dontwarn okhttp3.**
 -dontwarn okio.**
