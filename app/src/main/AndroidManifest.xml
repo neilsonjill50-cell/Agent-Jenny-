@@ -82,6 +82,22 @@
         <service
             android:name=".overlay.JennyOverlayService"
             android:exported="false" />
+
+        <!-- Prevent ProfileInstaller background thread crash (NoClassDefFoundError for
+             ListenableFuture / ResolvableFuture in ProfileVerifier.<clinit>) on release builds. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+                tools:node="remove" />
+        </provider>
+
+        <receiver
+            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+            tools:node="remove" />
     </application>
 
 </manifest>
