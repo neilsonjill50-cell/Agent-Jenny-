@@ -1048,66 +1048,108 @@ private fun PendingConfirmationCard(
         border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        PendingConfirmationContent(
+            prompt = prompt,
+            accent = accent,
+            onAllow = onAllow,
+            onDeny = onDeny,
+            onStop = onStop
+        )
+    }
+}
+
+@Composable
+private fun PendingConfirmationContent(
+    prompt: PendingRiskPrompt,
+    accent: Color,
+    onAllow: () -> Unit,
+    onDeny: () -> Unit,
+    onStop: () -> Unit
+) {
+    Column(
+        modifier = Modifier.padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        PendingConfirmationHeader(prompt = prompt, accent = accent)
+        Text(
+            text = "${prompt.actionName}: ${prompt.targetSummary}",
+            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = prompt.assessment.reason,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        PendingConfirmationActions(
+            isHandoff = prompt.isHandoff,
+            onAllow = onAllow,
+            onDeny = onDeny,
+            onStop = onStop
+        )
+    }
+}
+
+@Composable
+private fun PendingConfirmationHeader(
+    prompt: PendingRiskPrompt,
+    accent: Color
+) {
+    val icon = if (prompt.isHandoff) Icons.Rounded.PanTool else Icons.Rounded.Shield
+    val title = if (prompt.isHandoff) "Your turn — handoff active" else "RiskGuard paused this action"
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(20.dp)
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = accent
+        )
+        Spacer(Modifier.weight(1f))
+        RiskBadge(label = prompt.assessment.level.label)
+    }
+}
+
+@Composable
+private fun PendingConfirmationActions(
+    isHandoff: Boolean,
+    onAllow: () -> Unit,
+    onDeny: () -> Unit,
+    onStop: () -> Unit
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+            onClick = onAllow,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .testTag("risk_allow_button")
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Text(if (isHandoff) "Resume" else "Allow once")
+        }
+        if (!isHandoff) {
+            OutlinedButton(
+                onClick = onDeny,
+                modifier = Modifier.testTag("risk_deny_button")
             ) {
-                Icon(
-                    imageVector = if (prompt.isHandoff) Icons.Rounded.PanTool else Icons.Rounded.Shield,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    text = if (prompt.isHandoff) "Your turn — handoff active" else "RiskGuard paused this action",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = accent
-                )
-                Spacer(Modifier.weight(1f))
-                RiskBadge(label = prompt.assessment.level.label)
+                Text("Deny")
             }
-            Text(
-                text = "${prompt.actionName}: ${prompt.targetSummary}",
-                style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = prompt.assessment.reason,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = onAllow,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("risk_allow_button")
-                ) {
-                    Text(if (prompt.isHandoff) "Resume" else "Allow once")
-                }
-                if (!prompt.isHandoff) {
-                    OutlinedButton(
-                        onClick = onDeny,
-                        modifier = Modifier.testTag("risk_deny_button")
-                    ) {
-                        Text("Deny")
-                    }
-                }
-                OutlinedButton(
-                    onClick = onStop,
-                    modifier = Modifier.testTag("risk_stop_button")
-                ) {
-                    Text("Stop")
-                }
-            }
+        }
+        OutlinedButton(
+            onClick = onStop,
+            modifier = Modifier.testTag("risk_stop_button")
+        ) {
+            Text("Stop")
         }
     }
 }
