@@ -5,9 +5,24 @@
 # AiModelClient optionally reads BuildConfig.GEMINI_API_KEY via reflection.
 -keep class com.example.BuildConfig { *; }
 
+# Keep core Android entry points and ViewModel reflection constructors.
+-keep class com.example.JennyApplication { *; }
+-keep class com.example.MainActivity { *; }
+-keep class com.example.CrashReportActivity { *; }
+-keep class com.example.ui.JennyViewModel { *; }
+-keep class * extends androidx.lifecycle.AndroidViewModel {
+    public <init>(android.app.Application);
+}
+
 # Keep Room database schema entities and generated implementations.
--keep class * extends androidx.room.RoomDatabase
+-keep class * extends androidx.room.RoomDatabase {
+    public <init>();
+}
+-keep class com.example.data.db.**_Impl { *; }
 -keep @androidx.room.Entity class com.example.data.db.** { *; }
+
+# Keep diagnostics readable in release crash reports.
+-keep class com.example.diagnostics.** { *; }
 
 # Keep Compose / Coroutines / OkHttp optional JVM warnings clean.
 -dontwarn okhttp3.**

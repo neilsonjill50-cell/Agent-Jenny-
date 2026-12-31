@@ -135,7 +135,8 @@ data class SettingsActions(
     val onSetAttachScreenshots: (Boolean) -> Unit,
     val onUpdateRisk: (Boolean?, Boolean?, Boolean?, Boolean?, Boolean?) -> Unit,
     val onRefreshErrorLog: () -> Unit,
-    val onClearErrorLog: () -> Unit
+    val onClearErrorLog: () -> Unit,
+    val onShareErrorLog: () -> Unit
 )
 
 @Composable
@@ -212,7 +213,8 @@ fun SettingsScreen(
                         }
                         clipboard.setText(AnnotatedString(text))
                     },
-                    onClearLog = actions.onClearErrorLog
+                    onClearLog = actions.onClearErrorLog,
+                    onShareLog = actions.onShareErrorLog
                 )
             }
         }
@@ -222,6 +224,7 @@ fun SettingsScreen(
         ErrorLogDialog(
             deviceSummary = state.deviceSummary,
             errorLogText = state.errorLogText,
+            onShare = actions.onShareErrorLog,
             onClear = actions.onClearErrorLog,
             onDismiss = { showErrorLogDialog = false }
         )
@@ -877,7 +880,8 @@ private fun DiagnosticsSettingsSection(
     errorLogText: String,
     onViewLog: () -> Unit,
     onCopyLog: () -> Unit,
-    onClearLog: () -> Unit
+    onClearLog: () -> Unit,
+    onShareLog: () -> Unit
 ) {
     val sem = LocalSemanticColors.current
     Column {
@@ -929,6 +933,12 @@ private fun DiagnosticsSettingsSection(
                     Text("Copy")
                 }
                 OutlinedButton(
+                    onClick = onShareLog,
+                    modifier = Modifier.testTag("settings_share_error_log_button")
+                ) {
+                    Text("Share")
+                }
+                OutlinedButton(
                     onClick = onClearLog,
                     enabled = errorLogText.isNotBlank(),
                     modifier = Modifier.testTag("settings_clear_error_log_button")
@@ -944,6 +954,7 @@ private fun DiagnosticsSettingsSection(
 private fun ErrorLogDialog(
     deviceSummary: String,
     errorLogText: String,
+    onShare: () -> Unit,
     onClear: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -982,14 +993,22 @@ private fun ErrorLogDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = {
-                    val text = errorLogText.ifBlank { "Device: $deviceSummary\nNo errors recorded." }
-                    clipboard.setText(AnnotatedString(text))
-                },
-                modifier = Modifier.testTag("error_log_dialog_copy_button")
-            ) {
-                Text("Copy")
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(
+                    onClick = onShare,
+                    modifier = Modifier.testTag("error_log_dialog_share_button")
+                ) {
+                    Text("Share")
+                }
+                TextButton(
+                    onClick = {
+                        val text = errorLogText.ifBlank { "Device: $deviceSummary\nNo errors recorded." }
+                        clipboard.setText(AnnotatedString(text))
+                    },
+                    modifier = Modifier.testTag("error_log_dialog_copy_button")
+                ) {
+                    Text("Copy")
+                }
             }
         },
         dismissButton = {

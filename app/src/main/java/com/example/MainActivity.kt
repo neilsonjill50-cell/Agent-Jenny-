@@ -1,15 +1,29 @@
 package com.example
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.util.TypedValue
+import android.view.Gravity
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -56,13 +70,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.diagnostics.CrashLogger
 import com.example.ui.AppTab
 import com.example.ui.JennyViewModel
 import com.example.ui.components.ModelPickerSheet
@@ -95,27 +112,135 @@ private val NAV_ITEMS = listOf(
 )
 
 class MainActivity : ComponentActivity() {
-    private val viewModel: JennyViewModel by viewModels()
+    private var viewModel: JennyViewModel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContent {
-            val settings by viewModel.settings.collectAsStateWithLifecycle()
-            PhoneAgentTheme(themeMode = settings.themeMode) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    AgentJennyApp(viewModel = viewModel)
+        CrashLogger.install(this)
+        CrashLogger.step("MainActivity.onCreate:start")
+
+        runCatching { enableEdgeToEdge() }
+
+        val vm = try {
+            CrashLogger.step("MainActivity.viewModel:create")
+            ViewModelProvider(this)[JennyViewModel::class.java]
+        } catch (t: Throwable) {
+            val report = CrashLogger.recordFatalAndReturn(this, "STARTUP CRASH (ViewModel)", t)
+            CrashReportActivity.launch(this, report)
+            showNativeCrashFallback(report)
+            return
+        }
+        viewModel = vm
+
+        try {
+            CrashLogger.step("MainActivity.setContent")
+            setContent {
+                val settings by vm.settings.collectAsStateWithLifecycle()
+                PhoneAgentTheme(themeMode = settings.themeMode) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background
+                    ) {
+                        AgentJennyApp(viewModel = vm)
+                    }
                 }
             }
+        } catch (t: Throwable) {
+            val report = CrashLogger.recordFatalAndReturn(this, "STARTUP CRASH (Compose)", t)
+            CrashReportActivity.launch(this, report)
+            showNativeCrashFallback(report)
         }
     }
 
     override fun onResume() {
         super.onResume()
-        viewModel.refreshSystemStatus()
+        runCatching { viewModel?.refreshSystemStatus() }
+    }
+
+    private fun showNativeCrashFallback(report: String) {
+        fun dp(v: Int): Int = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            v.toFloat(),
+            resources.displayMetrics
+        ).toInt()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#0B0B0E"))
+            setPadding(dp(18), dp(28), dp(18), dp(20))
+        }
+        val title = TextView(this).apply {
+            text = "Agent Jenny Error Log"
+            setTextColor(Color.parseColor("#F87171"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        root.addView(title)
+
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            ).apply { topMargin = dp(12) }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(12).toFloat()
+                setColor(Color.parseColor("#14141A"))
+            }
+        }
+        val trace = TextView(this).apply {
+            text = report
+            setTextColor(Color.parseColor("#F4F4F6"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        scroll.addView(trace)
+        root.addView(scroll)
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
+        }
+        val copyBtn = Button(this).apply {
+            text = "Copy Log"
+            isAllCaps = false
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) }
+            setOnClickListener {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.setPrimaryClip(ClipData.newPlainText("Agent Jenny Crash Log", report))
+                Toast.makeText(this@MainActivity, "Copied! Paste it in chat.", Toast.LENGTH_LONG).show()
+            }
+        }
+        val shareBtn = Button(this).apply {
+            text = "Share Log"
+            isAllCaps = false
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) }
+            setOnClickListener {
+                sharePlainText(this@MainActivity, report)
+            }
+        }
+        row.addView(copyBtn)
+        row.addView(shareBtn)
+        root.addView(row)
+        setContentView(root)
+    }
+}
+
+private fun sharePlainText(context: Context, text: String) {
+    runCatching {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Agent Jenny Error Log")
+            putExtra(Intent.EXTRA_TEXT, text.take(120_000))
+        }
+        context.startActivity(Intent.createChooser(intent, "Share error log"))
     }
 }
 
@@ -152,10 +277,17 @@ private fun AgentJennyApp(viewModel: JennyViewModel) {
     val unseenCrashReport by viewModel.unseenCrashReport.collectAsStateWithLifecycle()
     val errorLogText by viewModel.errorLogText.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
 
     var showInspector by remember { mutableStateOf(false) }
     var showModelPicker by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val shareErrorLog: () -> Unit = {
+        viewModel.refreshErrorLog()
+        val text = errorLogText.ifBlank { "Device: ${viewModel.deviceSummary}\nNo errors recorded." }
+        sharePlainText(context, text)
+    }
 
     val audioPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -278,7 +410,8 @@ private fun AgentJennyApp(viewModel: JennyViewModel) {
                                 lastWakeTranscript = lastWakeTranscript,
                                 statusLine = statusLine,
                                 activePlan = activePlan,
-                                pendingPrompt = pendingPrompt
+                                pendingPrompt = pendingPrompt,
+                                hasErrorLog = errorLogText.isNotBlank()
                             ),
                             actions = ChatActions(
                                 onSendGoal = viewModel::sendGoal,
@@ -296,7 +429,16 @@ private fun AgentJennyApp(viewModel: JennyViewModel) {
                                     showInspector = true
                                 },
                                 onOpenSettings = { viewModel.selectTab(AppTab.SETTINGS) },
-                                onRunLocalTool = viewModel::runLocalTool
+                                onRunLocalTool = viewModel::runLocalTool,
+                                onOpenErrorLog = {
+                                    viewModel.refreshErrorLog()
+                                    CrashReportActivity.launch(
+                                        context,
+                                        errorLogText.ifBlank {
+                                            "Device: ${viewModel.deviceSummary}\nNo errors recorded."
+                                        }
+                                    )
+                                }
                             )
                         )
 
@@ -380,7 +522,8 @@ private fun AgentJennyApp(viewModel: JennyViewModel) {
                                 onSetAttachScreenshots = viewModel::setAttachScreenshots,
                                 onUpdateRisk = viewModel::updateRiskToggle,
                                 onRefreshErrorLog = viewModel::refreshErrorLog,
-                                onClearErrorLog = viewModel::clearErrorLog
+                                onClearErrorLog = viewModel::clearErrorLog,
+                                onShareErrorLog = shareErrorLog
                             )
                         )
                     }
@@ -439,11 +582,19 @@ private fun AgentJennyApp(viewModel: JennyViewModel) {
                 }
             },
             confirmButton = {
-                TextButton(
-                    onClick = { clipboard.setText(AnnotatedString(crashText)) },
-                    modifier = Modifier.testTag("crash_dialog_copy_button")
-                ) {
-                    Text("Copy log")
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = { sharePlainText(context, crashText) },
+                        modifier = Modifier.testTag("crash_dialog_share_button")
+                    ) {
+                        Text("Share")
+                    }
+                    TextButton(
+                        onClick = { clipboard.setText(AnnotatedString(crashText)) },
+                        modifier = Modifier.testTag("crash_dialog_copy_button")
+                    ) {
+                        Text("Copy log")
+                    }
                 }
             },
             dismissButton = {

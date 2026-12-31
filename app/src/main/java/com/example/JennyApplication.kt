@@ -2,6 +2,7 @@ package com.example
 
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.os.Build
 import com.example.diagnostics.CrashLogger
 import com.example.diagnostics.MemoryProfile
 import java.util.concurrent.CopyOnWriteArrayList
@@ -11,8 +12,20 @@ class JennyApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Never install the :crash-launching handler inside the isolated :crash process itself.
+        if (isCrashProcess()) return
         CrashLogger.install(this)
-        MemoryProfile.get(this)
+        CrashLogger.step("Application.onCreate")
+        runCatching { MemoryProfile.get(this) }
+    }
+
+    private fun isCrashProcess(): Boolean {
+        val name = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { getProcessName() }.getOrNull()
+        } else {
+            null
+        }
+        return name?.endsWith(":crash") == true
     }
 
     fun registerTrimListener(listener: () -> Unit) {

@@ -200,6 +200,7 @@ class JennyViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         CrashLogger.install(appContext)
+        CrashLogger.step("ViewModel.init:start")
         (appContext as? JennyApplication)?.registerTrimListener(trimMemoryCallback)
         _unseenCrashReport.value = CrashLogger.getUnseenCrash(appContext)
         _errorLogText.value = CrashLogger.readLog(appContext)
@@ -209,31 +210,36 @@ class JennyViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             settingsStore.settings.catch { err ->
-                CrashLogger.logError("JennyViewModel", "Settings collector error", err)
+                CrashLogger.logError("JennyViewModel", "Settings flow collector error", err)
                 emit(AgentSettings())
             }.collect { s ->
-                voiceSpeaker.applyConfig(
-                    voiceName = s.voiceName,
-                    pitch = s.voicePitch,
-                    rate = s.voiceRate
-                )
-                if (s.wakeWordEnabled) {
-                    wakeWordController.start()
-                    if (s.wakeInBackground && wakeWordController.hasAudioPermission()) {
-                        JennyVoiceService.start(appContext)
+                try {
+                    CrashLogger.step("ViewModel.settings:apply")
+                    voiceSpeaker.applyConfig(
+                        voiceName = s.voiceName,
+                        pitch = s.voicePitch,
+                        rate = s.voiceRate
+                    )
+                    if (s.wakeWordEnabled) {
+                        wakeWordController.start()
+                        if (s.wakeInBackground && wakeWordController.hasAudioPermission()) {
+                            JennyVoiceService.start(appContext)
+                        } else {
+                            JennyVoiceService.stop(appContext)
+                        }
                     } else {
-                        JennyVoiceService.stop(appContext)
+                        wakeWordController.stop()
                     }
-                } else {
-                    wakeWordController.stop()
-                    JennyVoiceService.stop(appContext)
+                } catch (t: Throwable) {
+                    CrashLogger.logError("JennyViewModel", "Applying settings failed", t)
                 }
             }
         }
         // Echo protection: pause wake-word mic while Agent Jenny is speaking aloud
         viewModelScope.launch {
             voiceSpeaker.isSpeaking.collect { speaking ->
-                wakeWordController.setPausedForTts(speaking)
+                runCatching { wakeWordController.setPausedForTts(speaking) }
+                    .onFailure { CrashLogger.logError("JennyViewModel", "TTS wake pause failed", it) }
             }
         }
         // Wire Gemini-style floating hover overlay callbacks
@@ -249,21 +255,31 @@ class JennyViewModel(application: Application) : AndroidViewModel(application) {
         JennyOverlayService.onRiskDecision = { decision ->
             respondToRisk(decision)
         }
+        var overlayShownOnce = false
         viewModelScope.launch {
             combine(isRunning, statusLine, pendingPrompt, settings) { running, status, risk, s ->
                 Triple(running, status, risk) to s
+            }.catch { err ->
+                CrashLogger.logError("JennyViewModel", "Overlay state combine failed", err)
             }.collect { (state, s) ->
-                val (running, status, risk) = state
-                JennyOverlayService.pushState(status = status, isRunning = running, riskPrompt = risk)
-                val shouldShow = JennyOverlayService.canDrawOverlays(appContext) &&
-                    ((running && s.hoverOverlayEnabled) || _overlayPinned.value)
-                if (shouldShow) {
-                    JennyOverlayService.show(appContext)
-                } else if (!running && !_overlayPinned.value) {
-                    JennyOverlayService.hide(appContext)
+                try {
+                    val (running, status, risk) = state
+                    JennyOverlayService.pushState(status = status, isRunning = running, riskPrompt = risk)
+                    val shouldShow = JennyOverlayService.canDrawOverlays(appContext) &&
+                        ((running && s.hoverOverlayEnabled) || _overlayPinned.value)
+                    if (shouldShow) {
+                        overlayShownOnce = true
+                        JennyOverlayService.show(appContext)
+                    } else if (overlayShownOnce && !running && !_overlayPinned.value) {
+                        overlayShownOnce = false
+                        JennyOverlayService.hide(appContext)
+                    }
+                } catch (t: Throwable) {
+                    CrashLogger.logError("JennyViewModel", "Overlay state update failed", t)
                 }
             }
         }
+        CrashLogger.step("ViewModel.init:done")
     }
 
     fun selectTab(tab: AppTab) {

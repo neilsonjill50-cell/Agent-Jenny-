@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -107,7 +108,8 @@ data class ChatUiState(
     val lastWakeTranscript: String,
     val statusLine: String,
     val activePlan: List<String>,
-    val pendingPrompt: PendingRiskPrompt?
+    val pendingPrompt: PendingRiskPrompt?,
+    val hasErrorLog: Boolean = false
 )
 
 data class ChatActions(
@@ -123,7 +125,8 @@ data class ChatActions(
     val onClearChat: () -> Unit,
     val onOpenInspector: () -> Unit,
     val onOpenSettings: () -> Unit,
-    val onRunLocalTool: (String) -> Unit
+    val onRunLocalTool: (String) -> Unit,
+    val onOpenErrorLog: () -> Unit = {}
 )
 
 @Composable
@@ -230,6 +233,20 @@ private fun ChatHeaderBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ChatTitleBlock(state = state, modifier = Modifier.weight(1f))
+
+                if (state.hasErrorLog) {
+                    IconButton(
+                        onClick = actions.onOpenErrorLog,
+                        modifier = Modifier.testTag("chat_error_log_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.BugReport,
+                            contentDescription = "Open error log",
+                            tint = sem.risk,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                }
 
                 IconButton(
                     onClick = {

@@ -3,16 +3,20 @@ package com.example.diagnostics
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Process
 import android.util.Log
+import com.example.CrashReportActivity
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.system.exitProcess
 
 /**
  * Local persistent crash and error logger for Agent Jenny.
- * Captures uncaught exceptions and handled runtime errors with device metadata so users
- * can inspect or copy the exact stack trace from the app without ADB.
+ * Captures uncaught exceptions, handled runtime errors, and startup breadcrumbs,
+ * writes a shareable copy to app external files dir, and launches CrashReportActivity
+ * immediately on fatal crashes so users can copy/paste the exact stack trace without ADB.
  */
 object CrashLogger {
     private const val LOG_FILE_NAME = "agent_jenny_error_log.txt"
@@ -30,6 +34,11 @@ object CrashLogger {
     @Volatile
     private var installed = false
 
+    @Volatile
+    private var lastBreadcrumb: String = "starting"
+
+    private val recentBreadcrumbs = ArrayDeque<String>(16)
+
     fun install(context: Context) {
         val ctx = context.applicationContext
         appContext = ctx
@@ -39,15 +48,37 @@ object CrashLogger {
             installed = true
             val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
             Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+                var launchedViewer = false
                 try {
-                    recordFatalCrash(ctx, thread, throwable)
-                } catch (ignored: Throwable) {
+                    val report = recordFatalCrash(ctx, thread, throwable)
+                    launchedViewer = CrashReportActivity.launch(ctx, report)
+                } catch (_: Throwable) {
                     // Never throw inside the uncaught exception handler.
-                } finally {
+                }
+                if (launchedViewer) {
+                    try {
+                        Thread.sleep(150L)
+                    } catch (_: InterruptedException) {
+                    }
+                    Process.killProcess(Process.myPid())
+                    exitProcess(10)
+                } else {
                     previousHandler?.uncaughtException(thread, throwable)
                 }
             }
         }
+    }
+
+    fun step(label: String) {
+        val entry = "[${nowTimeOnly()}] $label"
+        lastBreadcrumb = label
+        synchronized(lock) {
+            if (recentBreadcrumbs.size >= 16) {
+                recentBreadcrumbs.removeFirst()
+            }
+            recentBreadcrumbs.addLast(entry)
+        }
+        Log.d("AgentJennyStep", label)
     }
 
     fun logError(tag: String, message: String, throwable: Throwable? = null) {
@@ -61,6 +92,7 @@ object CrashLogger {
             val entry = buildString {
                 appendLine("=== ERROR · ${nowIso()} ===")
                 appendLine("Tag: $tag")
+                appendLine("Last step: $lastBreadcrumb")
                 appendLine("Message: ${message.take(MAX_ERROR_MESSAGE_CHARS)}")
                 if (throwable != null) {
                     appendLine(Log.getStackTraceString(throwable).trimEnd())
@@ -83,6 +115,43 @@ object CrashLogger {
         }
     }
 
+    fun formatThrowableReport(context: Context, title: String, throwable: Throwable): String {
+        val ctx = context.applicationContext
+        val crumbs = synchronized(lock) { recentBreadcrumbs.joinToString("\n  ") }
+        return buildString {
+            appendLine("=== $title · ${nowIso()} ===")
+            appendLine("Device: ${buildDeviceSummary(ctx)}")
+            appendLine("Build: ${Build.DISPLAY}")
+            appendLine("Last step: $lastBreadcrumb")
+            if (crumbs.isNotBlank()) {
+                appendLine("Breadcrumbs:")
+                appendLine("  $crumbs")
+            }
+            appendLine()
+            appendLine(Log.getStackTraceString(throwable).trimEnd())
+            appendLine()
+        }
+    }
+
+    fun recordFatalAndReturn(context: Context, title: String, throwable: Throwable): String {
+        val ctx = context.applicationContext
+        val report = formatThrowableReport(ctx, title, throwable)
+        synchronized(lock) {
+            runCatching {
+                File(ctx.filesDir, LAST_CRASH_FILE_NAME).writeText(report, Charsets.UTF_8)
+            }
+            runCatching { writeExternalCopy(ctx, report) }
+            runCatching {
+                ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(KEY_HAS_UNSEEN_CRASH, true)
+                    .commit()
+            }
+            runCatching { appendToLogUnsafe(ctx, report) }
+        }
+        return report
+    }
+
     fun readLog(context: Context): String {
         appContext = context.applicationContext
         return synchronized(lock) {
@@ -94,6 +163,11 @@ object CrashLogger {
             }
         }
     }
+
+    fun getShareableLogPath(context: Context): String? = runCatching {
+        val dir = context.applicationContext.getExternalFilesDir(null) ?: return null
+        File(dir, LOG_FILE_NAME).absolutePath
+    }.getOrNull()
 
     fun getUnseenCrash(context: Context): String? {
         val ctx = context.applicationContext
@@ -127,6 +201,9 @@ object CrashLogger {
         synchronized(lock) {
             runCatching { File(ctx.filesDir, LOG_FILE_NAME).delete() }
             runCatching { File(ctx.filesDir, LAST_CRASH_FILE_NAME).delete() }
+            runCatching {
+                ctx.getExternalFilesDir(null)?.let { File(it, LOG_FILE_NAME).delete() }
+            }
             runCatching {
                 ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                     .edit()
@@ -162,31 +239,49 @@ object CrashLogger {
         }
     }
 
-    private fun recordFatalCrash(context: Context, thread: Thread, throwable: Throwable) {
+    private fun recordFatalCrash(context: Context, thread: Thread, throwable: Throwable): String {
+        val crumbs = synchronized(lock) { recentBreadcrumbs.joinToString("\n  ") }
         val report = buildString {
             appendLine("=== FATAL CRASH · ${nowIso()} ===")
             appendLine("Device: ${buildDeviceSummary(context)}")
             appendLine("Thread: ${thread.name}")
             appendLine("Build: ${Build.DISPLAY}")
+            appendLine("Last step: $lastBreadcrumb")
+            if (crumbs.isNotBlank()) {
+                appendLine("Breadcrumbs:")
+                appendLine("  $crumbs")
+            }
             appendLine()
             appendLine(Log.getStackTraceString(throwable).trimEnd())
             appendLine()
         }
         Log.e("CrashLogger", report)
         synchronized(lock) {
-            val lastFile = File(context.filesDir, LAST_CRASH_FILE_NAME)
-            lastFile.writeText(report, Charsets.UTF_8)
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY_HAS_UNSEEN_CRASH, true)
-                .commit()
-            appendToLogUnsafe(context, report)
+            runCatching {
+                val lastFile = File(context.filesDir, LAST_CRASH_FILE_NAME)
+                lastFile.writeText(report, Charsets.UTF_8)
+            }
+            runCatching { writeExternalCopy(context, report) }
+            runCatching {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(KEY_HAS_UNSEEN_CRASH, true)
+                    .commit()
+            }
+            runCatching { appendToLogUnsafe(context, report) }
         }
+        return report
+    }
+
+    private fun writeExternalCopy(context: Context, report: String) {
+        val dir = context.getExternalFilesDir(null) ?: return
+        val file = File(dir, LOG_FILE_NAME)
+        file.writeText(report, Charsets.UTF_8)
     }
 
     private fun appendToLog(context: Context, entry: String) {
         synchronized(lock) {
-            appendToLogUnsafe(context, entry)
+            runCatching { appendToLogUnsafe(context, entry) }
         }
     }
 
@@ -203,6 +298,11 @@ object CrashLogger {
 
     private fun nowIso(): String {
         val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+        return formatter.format(Date())
+    }
+
+    private fun nowTimeOnly(): String {
+        val formatter = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
         return formatter.format(Date())
     }
 }
