@@ -63,20 +63,24 @@ import com.example.ui.theme.LocalSemanticColors
 
 private val TRIGGER_TYPES = listOf("TIME", "LOCATION", "NOTIFICATION", "DEVICE", "MANUAL")
 
+data class RoutinesActions(
+    val onAddRoutine: (name: String, prompt: String, triggerType: String, triggerValue: String) -> Unit,
+    val onUpdateRoutine: (RoutineEntity) -> Unit,
+    val onDeleteRoutine: (RoutineEntity) -> Unit,
+    val onToggleRoutine: (Long, Boolean) -> Unit,
+    val onRunNow: (RoutineEntity) -> Unit,
+    val onDraftWithAi: (String, (DraftedRoutine) -> Unit) -> Unit,
+    val onSuggestWithAi: () -> Unit,
+    val onAcceptSuggestion: (DraftedRoutine) -> Unit,
+    val onDismissSuggestions: () -> Unit
+)
+
 @Composable
 fun RoutinesScreen(
     routines: List<RoutineEntity>,
     suggestedRoutines: List<DraftedRoutine>,
     isBusy: Boolean,
-    onAddRoutine: (name: String, prompt: String, triggerType: String, triggerValue: String) -> Unit,
-    onUpdateRoutine: (RoutineEntity) -> Unit,
-    onDeleteRoutine: (RoutineEntity) -> Unit,
-    onToggleRoutine: (Long, Boolean) -> Unit,
-    onRunNow: (RoutineEntity) -> Unit,
-    onDraftWithAi: (String, (DraftedRoutine) -> Unit) -> Unit,
-    onSuggestWithAi: () -> Unit,
-    onAcceptSuggestion: (DraftedRoutine) -> Unit,
-    onDismissSuggestions: () -> Unit,
+    actions: RoutinesActions,
     modifier: Modifier = Modifier
 ) {
     var showDialog by remember { mutableStateOf(false) }
@@ -89,240 +93,29 @@ fun RoutinesScreen(
             .widthIn(max = 760.dp)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Header
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.routines_title),
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = stringResource(R.string.routines_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = onSuggestWithAi,
-                        enabled = !isBusy,
-                        modifier = Modifier.testTag("routines_suggest_button")
-                    ) {
-                        if (isBusy) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Outlined.AutoAwesome,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.routines_suggest))
-                    }
-                }
-            }
+            RoutinesHeader(
+                isBusy = isBusy,
+                onSuggest = actions.onSuggestWithAi
+            )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 14.dp,
-                    bottom = 96.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Plain-language routine drafter
-                item(key = "nl_drafter") {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "DRAFT IN PLAIN WORDS",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            OutlinedTextField(
-                                value = nlSentence,
-                                onValueChange = { nlSentence = it },
-                                placeholder = { Text("e.g., Every weekday at 8 AM, brief me on my schedule") },
-                                singleLine = false,
-                                maxLines = 3,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("routine_nl_input")
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = {
-                                        onDraftWithAi(nlSentence) { drafted ->
-                                            onAddRoutine(
-                                                drafted.name,
-                                                drafted.prompt,
-                                                drafted.triggerType,
-                                                drafted.triggerValue
-                                            )
-                                            nlSentence = ""
-                                        }
-                                    },
-                                    enabled = nlSentence.isNotBlank() && !isBusy,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary
-                                    ),
-                                    modifier = Modifier.testTag("routine_draft_ai_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.AutoAwesome,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Draft with Jenny")
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        if (nlSentence.isNotBlank()) {
-                                            onAddRoutine(
-                                                nlSentence.take(36),
-                                                nlSentence,
-                                                "MANUAL",
-                                                "Tap Run to execute"
-                                            )
-                                            nlSentence = ""
-                                        } else {
-                                            editingRoutine = null
-                                            showDialog = true
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("routine_quick_save_button")
-                                ) {
-                                    Text("Manual")
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // AI Suggestions panel
-                if (suggestedRoutines.isNotEmpty()) {
-                    item(key = "suggestions") {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = LocalSemanticColors.current.connectedContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "SUGGESTED BY JENNY",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = LocalSemanticColors.current.connected
-                                    )
-                                    TextButton(onClick = onDismissSuggestions) {
-                                        Text("Dismiss")
-                                    }
-                                }
-                                suggestedRoutines.forEach { sug ->
-                                    Surface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(12.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(sug.name, style = MaterialTheme.typography.titleSmall)
-                                                Text(
-                                                    "${sug.triggerType} · ${sug.triggerValue}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            Button(onClick = { onAcceptSuggestion(sug) }) {
-                                                Text("Add")
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (routines.isEmpty()) {
-                    item(key = "empty") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 42.dp, horizontal = 24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Schedule,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(36.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.routines_empty_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = stringResource(R.string.routines_empty_body),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                } else {
-                    items(routines, key = { it.id }) { routine ->
-                        RoutineCard(
-                            routine = routine,
-                            onToggle = { onToggleRoutine(routine.id, it) },
-                            onRun = { onRunNow(routine) },
-                            onEdit = {
-                                editingRoutine = routine
-                                showDialog = true
-                            },
-                            onDelete = { onDeleteRoutine(routine) }
-                        )
-                    }
-                }
-            }
+            RoutinesList(
+                routines = routines,
+                suggestedRoutines = suggestedRoutines,
+                isBusy = isBusy,
+                nlSentence = nlSentence,
+                onSentenceChange = { nlSentence = it },
+                onClearSentence = { nlSentence = "" },
+                onOpenNewEditor = {
+                    editingRoutine = null
+                    showDialog = true
+                },
+                onEditRoutine = { routine ->
+                    editingRoutine = routine
+                    showDialog = true
+                },
+                actions = actions
+            )
         }
 
         FloatingActionButton(
@@ -351,7 +144,7 @@ fun RoutinesScreen(
             onSave = { name, prompt, triggerType, triggerValue ->
                 val cur = editingRoutine
                 if (cur != null) {
-                    onUpdateRoutine(
+                    actions.onUpdateRoutine(
                         cur.copy(
                             name = name,
                             prompt = prompt,
@@ -360,10 +153,291 @@ fun RoutinesScreen(
                         )
                     )
                 } else {
-                    onAddRoutine(name, prompt, triggerType, triggerValue)
+                    actions.onAddRoutine(name, prompt, triggerType, triggerValue)
                 }
                 showDialog = false
             }
+        )
+    }
+}
+
+@Composable
+private fun RoutinesHeader(
+    isBusy: Boolean,
+    onSuggest: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.routines_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = stringResource(R.string.routines_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        OutlinedButton(
+            onClick = onSuggest,
+            enabled = !isBusy,
+            modifier = Modifier.testTag("routines_suggest_button")
+        ) {
+            if (isBusy) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Outlined.AutoAwesome,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.routines_suggest))
+        }
+    }
+}
+
+@Composable
+private fun RoutinesList(
+    routines: List<RoutineEntity>,
+    suggestedRoutines: List<DraftedRoutine>,
+    isBusy: Boolean,
+    nlSentence: String,
+    onSentenceChange: (String) -> Unit,
+    onClearSentence: () -> Unit,
+    onOpenNewEditor: () -> Unit,
+    onEditRoutine: (RoutineEntity) -> Unit,
+    actions: RoutinesActions
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item(key = "nl_drafter") {
+            RoutineDrafterCard(
+                sentence = nlSentence,
+                isBusy = isBusy,
+                onSentenceChange = onSentenceChange,
+                onDraftWithAi = {
+                    actions.onDraftWithAi(nlSentence) { drafted ->
+                        actions.onAddRoutine(
+                            drafted.name,
+                            drafted.prompt,
+                            drafted.triggerType,
+                            drafted.triggerValue
+                        )
+                        onClearSentence()
+                    }
+                },
+                onManualSave = {
+                    if (nlSentence.isNotBlank()) {
+                        actions.onAddRoutine(
+                            nlSentence.take(36),
+                            nlSentence,
+                            "MANUAL",
+                            "Tap Run to execute"
+                        )
+                        onClearSentence()
+                    } else {
+                        onOpenNewEditor()
+                    }
+                }
+            )
+        }
+
+        if (suggestedRoutines.isNotEmpty()) {
+            item(key = "suggestions") {
+                RoutineSuggestionsCard(
+                    suggestions = suggestedRoutines,
+                    onAccept = actions.onAcceptSuggestion,
+                    onDismiss = actions.onDismissSuggestions
+                )
+            }
+        }
+
+        if (routines.isEmpty()) {
+            item(key = "empty") {
+                RoutinesEmptyState()
+            }
+        } else {
+            items(routines, key = { it.id }) { routine ->
+                RoutineCard(
+                    routine = routine,
+                    onToggle = { actions.onToggleRoutine(routine.id, it) },
+                    onRun = { actions.onRunNow(routine) },
+                    onEdit = { onEditRoutine(routine) },
+                    onDelete = { actions.onDeleteRoutine(routine) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoutineDrafterCard(
+    sentence: String,
+    isBusy: Boolean,
+    onSentenceChange: (String) -> Unit,
+    onDraftWithAi: () -> Unit,
+    onManualSave: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "DRAFT IN PLAIN WORDS",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = sentence,
+                onValueChange = onSentenceChange,
+                placeholder = { Text("e.g., Every weekday at 8 AM, brief me on my schedule") },
+                singleLine = false,
+                maxLines = 3,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("routine_nl_input")
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onDraftWithAi,
+                    enabled = sentence.isNotBlank() && !isBusy,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier.testTag("routine_draft_ai_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Draft with Jenny")
+                }
+                OutlinedButton(
+                    onClick = onManualSave,
+                    modifier = Modifier.testTag("routine_quick_save_button")
+                ) {
+                    Text("Manual")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoutineSuggestionsCard(
+    suggestions: List<DraftedRoutine>,
+    onAccept: (DraftedRoutine) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sem = LocalSemanticColors.current
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = sem.connectedContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "SUGGESTED BY JENNY",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = sem.connected
+                )
+                TextButton(onClick = onDismiss) {
+                    Text("Dismiss")
+                }
+            }
+            suggestions.forEach { sug ->
+                RoutineSuggestionRow(suggestion = sug, onAccept = { onAccept(sug) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoutineSuggestionRow(
+    suggestion: DraftedRoutine,
+    onAccept: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(suggestion.name, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "${suggestion.triggerType} · ${suggestion.triggerValue}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Button(onClick = onAccept) {
+                Text("Add")
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoutinesEmptyState() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 42.dp, horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Schedule,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(36.dp)
+        )
+        Text(
+            text = stringResource(R.string.routines_empty_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = stringResource(R.string.routines_empty_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -376,14 +450,6 @@ private fun RoutineCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val icon = when (routine.triggerType.uppercase()) {
-        "TIME" -> Icons.Outlined.Schedule
-        "LOCATION" -> Icons.Outlined.LocationOn
-        "NOTIFICATION" -> Icons.Outlined.Notifications
-        "DEVICE" -> Icons.Outlined.Devices
-        else -> Icons.Outlined.TouchApp
-    }
-
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -394,35 +460,7 @@ private fun RoutineCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp)
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = routine.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "${routine.triggerType} · ${routine.triggerValue}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = routine.enabled,
-                    onCheckedChange = onToggle
-                )
-            }
+            RoutineCardHeader(routine = routine, onToggle = onToggle)
             Text(
                 text = routine.prompt,
                 style = MaterialTheme.typography.bodySmall,
@@ -430,41 +468,93 @@ private fun RoutineCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onEdit) {
-                    Icon(
-                        imageVector = Icons.Outlined.Edit,
-                        contentDescription = "Edit routine",
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        imageVector = Icons.Outlined.Delete,
-                        contentDescription = "Delete routine",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Spacer(Modifier.width(4.dp))
-                Button(
-                    onClick = onRun,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    modifier = Modifier.height(48.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.routines_run_now))
-                }
-            }
+            RoutineCardActions(onEdit = onEdit, onDelete = onDelete, onRun = onRun)
+        }
+    }
+}
+
+@Composable
+private fun RoutineCardHeader(
+    routine: RoutineEntity,
+    onToggle: (Boolean) -> Unit
+) {
+    val icon = when (routine.triggerType.uppercase()) {
+        "TIME" -> Icons.Outlined.Schedule
+        "LOCATION" -> Icons.Outlined.LocationOn
+        "NOTIFICATION" -> Icons.Outlined.Notifications
+        "DEVICE" -> Icons.Outlined.Devices
+        else -> Icons.Outlined.TouchApp
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(20.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = routine.name,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${routine.triggerType} · ${routine.triggerValue}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = routine.enabled,
+            onCheckedChange = onToggle
+        )
+    }
+}
+
+@Composable
+private fun RoutineCardActions(
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onRun: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onEdit) {
+            Icon(
+                imageVector = Icons.Outlined.Edit,
+                contentDescription = "Edit routine",
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        IconButton(onClick = onDelete) {
+            Icon(
+                imageVector = Icons.Outlined.Delete,
+                contentDescription = "Delete routine",
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Spacer(Modifier.width(4.dp))
+        Button(
+            onClick = onRun,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.height(48.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.PlayArrow,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(R.string.routines_run_now))
         }
     }
 }

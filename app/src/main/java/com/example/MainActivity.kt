@@ -67,10 +67,16 @@ import com.example.ui.AppTab
 import com.example.ui.JennyViewModel
 import com.example.ui.components.ModelPickerSheet
 import com.example.ui.components.ScreenInspectorSheet
+import com.example.ui.screens.ChatActions
 import com.example.ui.screens.ChatScreen
+import com.example.ui.screens.ChatUiState
+import com.example.ui.screens.MemoryActions
 import com.example.ui.screens.MemoryScreen
+import com.example.ui.screens.RoutinesActions
 import com.example.ui.screens.RoutinesScreen
+import com.example.ui.screens.SettingsActions
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SettingsUiState
 import com.example.ui.theme.PhoneAgentTheme
 
 private data class NavItem(
@@ -261,109 +267,121 @@ private fun AgentJennyApp(viewModel: JennyViewModel) {
                 ) {
                     when (activeTab) {
                         AppTab.CHAT -> ChatScreen(
-                            messages = messages,
-                            settings = settings,
-                            isConfigured = isAiConfigured,
-                            accessibilityEnabled = accessibilityEnabled,
-                            isRunning = isRunning,
-                            isSpeaking = isSpeaking,
-                            wakeState = wakeState,
-                            lastWakeTranscript = lastWakeTranscript,
-                            statusLine = statusLine,
-                            activePlan = activePlan,
-                            pendingPrompt = pendingPrompt,
-                            onSendGoal = viewModel::sendGoal,
-                            onStop = viewModel::stopAgent,
-                            onRespondRisk = viewModel::respondToRisk,
-                            onToggleAutoSpeak = viewModel::setAutoSpeakReplies,
-                            onToggleWakeWord = toggleWakeWordWithPermission,
-                            onTriggerManualWake = viewModel::triggerManualWake,
-                            onOpenModelPicker = { showModelPicker = true },
-                            onSpeakText = viewModel::speakMessage,
-                            onStopSpeaking = viewModel::stopSpeaking,
-                            onClearChat = viewModel::clearChat,
-                            onOpenInspector = {
-                                viewModel.inspectCurrentScreen()
-                                showInspector = true
-                            },
-                            onOpenSettings = { viewModel.selectTab(AppTab.SETTINGS) },
-                            onRunLocalTool = viewModel::runLocalTool
+                            state = ChatUiState(
+                                messages = messages,
+                                settings = settings,
+                                isConfigured = isAiConfigured,
+                                accessibilityEnabled = accessibilityEnabled,
+                                isRunning = isRunning,
+                                isSpeaking = isSpeaking,
+                                wakeState = wakeState,
+                                lastWakeTranscript = lastWakeTranscript,
+                                statusLine = statusLine,
+                                activePlan = activePlan,
+                                pendingPrompt = pendingPrompt
+                            ),
+                            actions = ChatActions(
+                                onSendGoal = viewModel::sendGoal,
+                                onStop = viewModel::stopAgent,
+                                onRespondRisk = viewModel::respondToRisk,
+                                onToggleAutoSpeak = viewModel::setAutoSpeakReplies,
+                                onToggleWakeWord = toggleWakeWordWithPermission,
+                                onTriggerManualWake = viewModel::triggerManualWake,
+                                onOpenModelPicker = { showModelPicker = true },
+                                onSpeakText = viewModel::speakMessage,
+                                onStopSpeaking = viewModel::stopSpeaking,
+                                onClearChat = viewModel::clearChat,
+                                onOpenInspector = {
+                                    viewModel.inspectCurrentScreen()
+                                    showInspector = true
+                                },
+                                onOpenSettings = { viewModel.selectTab(AppTab.SETTINGS) },
+                                onRunLocalTool = viewModel::runLocalTool
+                            )
                         )
 
                         AppTab.ROUTINES -> RoutinesScreen(
                             routines = routines,
                             suggestedRoutines = suggestedRoutines,
                             isBusy = routineBusy,
-                            onAddRoutine = viewModel::addRoutine,
-                            onUpdateRoutine = viewModel::updateRoutine,
-                            onDeleteRoutine = viewModel::deleteRoutine,
-                            onToggleRoutine = viewModel::toggleRoutine,
-                            onRunNow = viewModel::runRoutineNow,
-                            onDraftWithAi = viewModel::draftRoutineWithAi,
-                            onSuggestWithAi = viewModel::suggestRoutinesWithAi,
-                            onAcceptSuggestion = viewModel::acceptSuggestion,
-                            onDismissSuggestions = viewModel::dismissSuggestions
+                            actions = RoutinesActions(
+                                onAddRoutine = viewModel::addRoutine,
+                                onUpdateRoutine = viewModel::updateRoutine,
+                                onDeleteRoutine = viewModel::deleteRoutine,
+                                onToggleRoutine = viewModel::toggleRoutine,
+                                onRunNow = viewModel::runRoutineNow,
+                                onDraftWithAi = viewModel::draftRoutineWithAi,
+                                onSuggestWithAi = viewModel::suggestRoutinesWithAi,
+                                onAcceptSuggestion = viewModel::acceptSuggestion,
+                                onDismissSuggestions = viewModel::dismissSuggestions
+                            )
                         )
 
                         AppTab.MEMORY -> MemoryScreen(
                             memories = memories,
                             settings = settings,
-                            onSetUseMemory = viewModel::setUseMemory,
-                            onSetAutoRemember = viewModel::setAutoRemember,
-                            onAddMemory = viewModel::addMemory,
-                            onUpdateMemory = viewModel::updateMemory,
-                            onDeleteMemory = viewModel::deleteMemory,
-                            onToggleConfirmed = viewModel::toggleMemoryConfirmed
+                            actions = MemoryActions(
+                                onSetUseMemory = viewModel::setUseMemory,
+                                onSetAutoRemember = viewModel::setAutoRemember,
+                                onAddMemory = viewModel::addMemory,
+                                onUpdateMemory = viewModel::updateMemory,
+                                onDeleteMemory = viewModel::deleteMemory,
+                                onToggleConfirmed = viewModel::toggleMemoryConfirmed
+                            )
                         )
 
                         AppTab.SETTINGS -> SettingsScreen(
-                            settings = settings,
-                            accessibilityEnabled = accessibilityEnabled,
-                            overlayPermissionGranted = overlayPermissionGranted,
-                            overlayPinned = overlayPinned,
-                            selectedVoiceLabel = selectedVoiceLabel,
-                            availableVoices = availableVoices,
-                            isSpeaking = isSpeaking,
-                            wakeState = wakeState,
-                            lastWakeTranscript = lastWakeTranscript,
-                            modelCount = availableModels.size,
-                            keySource = keySource,
-                            connectionTest = connectionTest,
-                            installedApps = installedApps,
-                            getStoredKey = viewModel::getStoredKeyFor,
-                            onSelectProvider = viewModel::selectProvider,
-                            onModelChange = viewModel::setModelName,
-                            onOpenModelPicker = { showModelPicker = true },
-                            onBaseUrlChange = viewModel::setBaseUrl,
-                            onSaveApiKey = viewModel::saveApiKey,
-                            onTestConnection = viewModel::testProviderConnection,
-                            onOpenAccessibilitySettings = viewModel::openAccessibilitySettings,
-                            onOpenOverlaySettings = viewModel::openOverlayPermissionSettings,
-                            onSetHoverOverlayEnabled = viewModel::setHoverOverlayEnabled,
-                            onTogglePinnedOverlay = viewModel::togglePinnedOverlay,
-                            onOpenInspector = {
-                                viewModel.inspectCurrentScreen()
-                                showInspector = true
-                            },
-                            onLoadInstalledApps = viewModel::loadInstalledApps,
-                            onPreviewVoice = viewModel::previewVoice,
-                            onStopVoice = viewModel::stopSpeaking,
-                            onSetAutoSpeak = viewModel::setAutoSpeakReplies,
-                            onSetSpeakSteps = viewModel::setSpeakStepUpdates,
-                            onToggleWakeWord = toggleWakeWordWithPermission,
-                            onSetWakeInBackground = toggleBackgroundWakeWithPermission,
-                            onSetSpeakWakeGreeting = viewModel::setSpeakWakeGreeting,
-                            onSelectVoice = viewModel::setVoiceName,
-                            onSetVoicePitch = viewModel::setVoicePitch,
-                            onSetVoiceRate = viewModel::setVoiceRate,
-                            onSetThemeMode = viewModel::setThemeMode,
-                            onSetMaxSteps = viewModel::setMaxSteps,
-                            onSetAttachScreenshots = viewModel::setAttachScreenshots,
-                            onUpdateRisk = viewModel::updateRiskToggle,
-                            deviceSummary = viewModel.deviceSummary,
-                            errorLogText = errorLogText,
-                            onRefreshErrorLog = viewModel::refreshErrorLog,
-                            onClearErrorLog = viewModel::clearErrorLog
+                            state = SettingsUiState(
+                                settings = settings,
+                                accessibilityEnabled = accessibilityEnabled,
+                                overlayPermissionGranted = overlayPermissionGranted,
+                                overlayPinned = overlayPinned,
+                                selectedVoiceLabel = selectedVoiceLabel,
+                                availableVoices = availableVoices,
+                                isSpeaking = isSpeaking,
+                                wakeState = wakeState,
+                                lastWakeTranscript = lastWakeTranscript,
+                                modelCount = availableModels.size,
+                                keySource = keySource,
+                                connectionTest = connectionTest,
+                                installedApps = installedApps,
+                                deviceSummary = viewModel.deviceSummary,
+                                errorLogText = errorLogText
+                            ),
+                            actions = SettingsActions(
+                                getStoredKey = viewModel::getStoredKeyFor,
+                                onSelectProvider = viewModel::selectProvider,
+                                onModelChange = viewModel::setModelName,
+                                onOpenModelPicker = { showModelPicker = true },
+                                onBaseUrlChange = viewModel::setBaseUrl,
+                                onSaveApiKey = viewModel::saveApiKey,
+                                onTestConnection = viewModel::testProviderConnection,
+                                onOpenAccessibilitySettings = viewModel::openAccessibilitySettings,
+                                onOpenOverlaySettings = viewModel::openOverlayPermissionSettings,
+                                onSetHoverOverlayEnabled = viewModel::setHoverOverlayEnabled,
+                                onTogglePinnedOverlay = viewModel::togglePinnedOverlay,
+                                onOpenInspector = {
+                                    viewModel.inspectCurrentScreen()
+                                    showInspector = true
+                                },
+                                onLoadInstalledApps = viewModel::loadInstalledApps,
+                                onPreviewVoice = viewModel::previewVoice,
+                                onStopVoice = viewModel::stopSpeaking,
+                                onSetAutoSpeak = viewModel::setAutoSpeakReplies,
+                                onSetSpeakSteps = viewModel::setSpeakStepUpdates,
+                                onToggleWakeWord = toggleWakeWordWithPermission,
+                                onSetWakeInBackground = toggleBackgroundWakeWithPermission,
+                                onSetSpeakWakeGreeting = viewModel::setSpeakWakeGreeting,
+                                onSelectVoice = viewModel::setVoiceName,
+                                onSetVoicePitch = viewModel::setVoicePitch,
+                                onSetVoiceRate = viewModel::setVoiceRate,
+                                onSetThemeMode = viewModel::setThemeMode,
+                                onSetMaxSteps = viewModel::setMaxSteps,
+                                onSetAttachScreenshots = viewModel::setAttachScreenshots,
+                                onUpdateRisk = viewModel::updateRiskToggle,
+                                onRefreshErrorLog = viewModel::refreshErrorLog,
+                                onClearErrorLog = viewModel::clearErrorLog
+                            )
                         )
                     }
                 }

@@ -52,16 +52,20 @@ import com.example.ui.theme.LocalSemanticColors
 
 private val MEMORY_CATEGORIES = listOf("Preference", "Profile", "Contact", "Habit", "Note")
 
+data class MemoryActions(
+    val onSetUseMemory: (Boolean) -> Unit,
+    val onSetAutoRemember: (Boolean) -> Unit,
+    val onAddMemory: (String, String, String) -> Unit,
+    val onUpdateMemory: (MemoryEntity) -> Unit,
+    val onDeleteMemory: (MemoryEntity) -> Unit,
+    val onToggleConfirmed: (Long, Boolean) -> Unit
+)
+
 @Composable
 fun MemoryScreen(
     memories: List<MemoryEntity>,
     settings: AgentSettings,
-    onSetUseMemory: (Boolean) -> Unit,
-    onSetAutoRemember: (Boolean) -> Unit,
-    onAddMemory: (String, String, String) -> Unit,
-    onUpdateMemory: (MemoryEntity) -> Unit,
-    onDeleteMemory: (MemoryEntity) -> Unit,
-    onToggleConfirmed: (Long, Boolean) -> Unit,
+    actions: MemoryActions,
     modifier: Modifier = Modifier
 ) {
     var query by remember { mutableStateOf("") }
@@ -120,47 +124,12 @@ fun MemoryScreen(
             ) {
                 // Memory toggles (matching OpenPhoneUse)
                 item(key = "toggles") {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.memory_use_toggle),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Switch(
-                                    checked = settings.useMemory,
-                                    onCheckedChange = onSetUseMemory
-                                )
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.memory_auto_toggle),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Switch(
-                                    checked = settings.autoRemember,
-                                    onCheckedChange = onSetAutoRemember
-                                )
-                            }
-                        }
-                    }
+                    MemoryTogglesCard(
+                        useMemory = settings.useMemory,
+                        autoRemember = settings.autoRemember,
+                        onSetUseMemory = actions.onSetUseMemory,
+                        onSetAutoRemember = actions.onSetAutoRemember
+                    )
                 }
 
                 // Search & Filters
@@ -221,12 +190,12 @@ fun MemoryScreen(
                     items(filtered, key = { it.id }) { memory ->
                         MemoryCard(
                             memory = memory,
-                            onToggleConfirm = { onToggleConfirmed(memory.id, !memory.confirmed) },
+                            onToggleConfirm = { actions.onToggleConfirmed(memory.id, !memory.confirmed) },
                             onEdit = {
                                 editing = memory
                                 showDialog = true
                             },
-                            onDelete = { onDeleteMemory(memory) }
+                            onDelete = { actions.onDeleteMemory(memory) }
                         )
                     }
                 }
@@ -259,13 +228,57 @@ fun MemoryScreen(
             onSave = { title, content, category ->
                 val cur = editing
                 if (cur != null) {
-                    onUpdateMemory(cur.copy(title = title, content = content, category = category))
+                    actions.onUpdateMemory(cur.copy(title = title, content = content, category = category))
                 } else {
-                    onAddMemory(title, content, category)
+                    actions.onAddMemory(title, content, category)
                 }
                 showDialog = false
             }
         )
+    }
+}
+
+@Composable
+private fun MemoryTogglesCard(
+    useMemory: Boolean,
+    autoRemember: Boolean,
+    onSetUseMemory: (Boolean) -> Unit,
+    onSetAutoRemember: (Boolean) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.memory_use_toggle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Switch(checked = useMemory, onCheckedChange = onSetUseMemory)
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.memory_auto_toggle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                Switch(checked = autoRemember, onCheckedChange = onSetAutoRemember)
+            }
+        }
     }
 }
 
