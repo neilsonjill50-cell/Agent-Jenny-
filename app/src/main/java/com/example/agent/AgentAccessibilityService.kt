@@ -238,13 +238,13 @@ class AgentAccessibilityService : AccessibilityService() {
         private val _lastSnapshot = MutableStateFlow<ScreenSnapshot?>(null)
         val lastSnapshot: StateFlow<ScreenSnapshot?> = _lastSnapshot.asStateFlow()
 
-        fun isEnabledInSettings(context: Context): Boolean {
+        fun isEnabledInSettings(context: Context): Boolean = runCatching {
             val enabledServices = Settings.Secure.getString(
                 context.contentResolver,
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-            ) ?: return false
+            ) ?: return@runCatching false
             val target = "${context.packageName}/${AgentAccessibilityService::class.java.name}"
-            return enabledServices.split(':').any { it.equals(target, ignoreCase = true) }
-        }
+            enabledServices.split(':').any { it.equals(target, ignoreCase = true) }
+        }.getOrDefault(false)
     }
 }

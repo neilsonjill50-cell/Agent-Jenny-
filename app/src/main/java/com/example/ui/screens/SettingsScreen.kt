@@ -18,12 +18,18 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.outlined.AccessibilityNew
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Visibility
@@ -32,6 +38,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -48,6 +55,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,12 +65,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.agent.InstalledAppInfo
 import com.example.data.ai.KeySource
@@ -118,9 +130,14 @@ fun SettingsScreen(
     onSetMaxSteps: (Int) -> Unit,
     onSetAttachScreenshots: (Boolean) -> Unit,
     onUpdateRisk: (Boolean?, Boolean?, Boolean?, Boolean?, Boolean?) -> Unit,
+    deviceSummary: String,
+    errorLogText: String,
+    onRefreshErrorLog: () -> Unit,
+    onClearErrorLog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val sem = LocalSemanticColors.current
+    val clipboard = LocalClipboardManager.current
     var apiKeyDraft by remember(settings.provider) {
         mutableStateOf(getStoredKey(settings.provider))
     }
@@ -133,6 +150,7 @@ fun SettingsScreen(
     var showKey by remember { mutableStateOf(false) }
     var showVoiceSheet by remember { mutableStateOf(false) }
     var showAppsSheet by remember { mutableStateOf(false) }
+    var showErrorLogDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(settings.provider) {
         apiKeyDraft = getStoredKey(settings.provider)
@@ -623,7 +641,136 @@ fun SettingsScreen(
                     }
                 }
             }
+
+            // 6. Diagnostics & Error / Crash Log
+            item(key = "diagnostics_section") {
+                Column {
+                    SectionLabel("Diagnostics & Error Log")
+                    SettingsCard {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.BugReport,
+                                contentDescription = null,
+                                tint = if (errorLogText.isNotBlank()) sem.risk else sem.connected,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (errorLogText.isNotBlank()) "Crash / error log recorded" else "No crashes recorded",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = deviceSummary,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    onRefreshErrorLog()
+                                    showErrorLogDialog = true
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_view_error_log_button")
+                            ) {
+                                Text("View log")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    onRefreshErrorLog()
+                                    val text = errorLogText.ifBlank { "Device: $deviceSummary\nNo errors recorded." }
+                                    clipboard.setText(AnnotatedString(text))
+                                },
+                                modifier = Modifier.testTag("settings_copy_error_log_button")
+                            ) {
+                                Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy log", modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Copy")
+                            }
+                            OutlinedButton(
+                                onClick = onClearErrorLog,
+                                enabled = errorLogText.isNotBlank(),
+                                modifier = Modifier.testTag("settings_clear_error_log_button")
+                            ) {
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Clear log", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    if (showErrorLogDialog) {
+        AlertDialog(
+            onDismissRequest = { showErrorLogDialog = false },
+            title = { Text("Error & Crash Log") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = deviceSummary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 120.dp, max = 340.dp)
+                    ) {
+                        SelectionContainer {
+                            Text(
+                                text = errorLogText.ifBlank { "No crashes or runtime errors have been logged yet." },
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .padding(10.dp)
+                                    .verticalScroll(rememberScrollState())
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val text = errorLogText.ifBlank { "Device: $deviceSummary\nNo errors recorded." }
+                        clipboard.setText(AnnotatedString(text))
+                    },
+                    modifier = Modifier.testTag("error_log_dialog_copy_button")
+                ) {
+                    Text("Copy")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (errorLogText.isNotBlank()) {
+                        TextButton(onClick = onClearErrorLog) {
+                            Text("Clear")
+                        }
+                    }
+                    TextButton(onClick = { showErrorLogDialog = false }) {
+                        Text("Close")
+                    }
+                }
+            }
+        )
     }
 
     if (showVoiceSheet) {

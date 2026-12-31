@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.example.diagnostics.CrashLogger
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -46,7 +47,7 @@ class SecretBox(context: Context) {
             removeSecret(key)
             return
         }
-        runCatching {
+        try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
             val iv = cipher.iv
@@ -54,26 +55,44 @@ class SecretBox(context: Context) {
             val encodedIv = Base64.encodeToString(iv, Base64.NO_WRAP)
             val encodedData = Base64.encodeToString(ciphertext, Base64.NO_WRAP)
             prefs.edit().putString(key, "$encodedIv:$encodedData").apply()
+        } catch (t: Throwable) {
+            CrashLogger.logError("SecretBox", "Failed to encrypt key \"$key\" in Keystore", t)
         }
     }
 
     fun getSecret(key: String): String {
-        val raw = prefs.getString(key, null) ?: return ""
-        return runCatching {
+        val raw = try {
+            prefs.getString(key, null)
+        } catch (t: Throwable) {
+            CrashLogger.logError("SecretBox", "Failed to read prefs for \"$key\"", t)
+            null
+        } ?: return ""
+        return try {
             val parts = raw.split(":", limit = 2)
-            if (parts.size != 2) return@runCatching ""
+            if (parts.size != 2) return ""
             val iv = Base64.decode(parts[0], Base64.NO_WRAP)
             val ciphertext = Base64.decode(parts[1], Base64.NO_WRAP)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
             String(cipher.doFinal(ciphertext), Charsets.UTF_8)
-        }.getOrDefault("")
+        } catch (t: Throwable) {
+            CrashLogger.logError("SecretBox", "Failed to decrypt key \"$key\" from Keystore", t)
+            ""
+        }
     }
 
-    fun hasSecret(key: String): Boolean = !prefs.getString(key, null).isNullOrBlank()
+    fun hasSecret(key: String): Boolean = try {
+        !prefs.getString(key, null).isNullOrBlank()
+    } catch (_: Throwable) {
+        false
+    }
 
     fun removeSecret(key: String) {
-        prefs.edit().remove(key).apply()
+        try {
+            prefs.edit().remove(key).apply()
+        } catch (t: Throwable) {
+            CrashLogger.logError("SecretBox", "Failed to remove key \"$key\"", t)
+        }
     }
 
     companion object {

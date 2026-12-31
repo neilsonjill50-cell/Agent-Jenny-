@@ -25,6 +25,7 @@ import com.example.data.prefs.AiProvider
 import com.example.data.prefs.ModelInfo
 import com.example.data.prefs.SettingsStore
 import com.example.data.security.SecretBox
+import com.example.diagnostics.CrashLogger
 import com.example.overlay.JennyOverlayService
 import com.example.ui.theme.ThemeMode
 import com.example.voice.JennyVoiceService
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -84,15 +86,31 @@ class JennyViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     val settings: StateFlow<AgentSettings> = settingsStore.settings
+        .catch { err ->
+            CrashLogger.logError("JennyViewModel", "Settings flow error", err)
+            emit(AgentSettings())
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, AgentSettings())
 
     val messages: StateFlow<List<ChatMessageEntity>> = repository.messages
+        .catch { err ->
+            CrashLogger.logError("JennyViewModel", "Messages DB flow error", err)
+            emit(emptyList())
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val routines: StateFlow<List<RoutineEntity>> = repository.routines
+        .catch { err ->
+            CrashLogger.logError("JennyViewModel", "Routines DB flow error", err)
+            emit(emptyList())
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val memories: StateFlow<List<MemoryEntity>> = repository.memories
+        .catch { err ->
+            CrashLogger.logError("JennyViewModel", "Memories DB flow error", err)
+            emit(emptyList())
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val isRunning: StateFlow<Boolean> = runner.isRunning
@@ -159,13 +177,27 @@ class JennyViewModel(application: Application) : AndroidViewModel(application) {
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
+    val deviceSummary: String = CrashLogger.buildDeviceSummary(appContext)
+
+    private val _unseenCrashReport = MutableStateFlow<String?>(null)
+    val unseenCrashReport: StateFlow<String?> = _unseenCrashReport.asStateFlow()
+
+    private val _errorLogText = MutableStateFlow("")
+    val errorLogText: StateFlow<String> = _errorLogText.asStateFlow()
+
     init {
+        CrashLogger.install(appContext)
+        _unseenCrashReport.value = CrashLogger.getUnseenCrash(appContext)
+        _errorLogText.value = CrashLogger.readLog(appContext)
         refreshSystemStatus()
         JennyVoiceService.onStopRequested = {
             setWakeWordEnabled(false)
         }
         viewModelScope.launch {
-            settingsStore.settings.collect { s ->
+            settingsStore.settings.catch { err ->
+                CrashLogger.logError("JennyViewModel", "Settings collector error", err)
+                emit(AgentSettings())
+            }.collect { s ->
                 voiceSpeaker.applyConfig(
                     voiceName = s.voiceName,
                     pitch = s.voicePitch,
@@ -228,13 +260,33 @@ class JennyViewModel(application: Application) : AndroidViewModel(application) {
         _snackbarMessage.value = null
     }
 
+    fun refreshErrorLog() {
+        _errorLogText.value = CrashLogger.readLog(appContext)
+    }
+
+    fun dismissUnseenCrash() {
+        CrashLogger.markCrashSeen(appContext)
+        _unseenCrashReport.value = null
+    }
+
+    fun clearErrorLog() {
+        CrashLogger.clearLog(appContext)
+        _errorLogText.value = ""
+        _unseenCrashReport.value = null
+        _snackbarMessage.value = "Error log cleared."
+    }
+
     fun refreshSystemStatus() {
-        _accessibilityEnabled.value =
-            AgentAccessibilityService.instance != null ||
-                AgentAccessibilityService.isEnabledInSettings(appContext)
-        _overlayPermissionGranted.value = JennyOverlayService.canDrawOverlays(appContext)
-        if (settings.value.wakeWordEnabled && wakeWordController.hasAudioPermission()) {
-            wakeWordController.start()
+        try {
+            _accessibilityEnabled.value =
+                AgentAccessibilityService.instance != null ||
+                    AgentAccessibilityService.isEnabledInSettings(appContext)
+            _overlayPermissionGranted.value = JennyOverlayService.canDrawOverlays(appContext)
+            if (settings.value.wakeWordEnabled && wakeWordController.hasAudioPermission()) {
+                wakeWordController.start()
+            }
+        } catch (t: Throwable) {
+            CrashLogger.logError("JennyViewModel", "refreshSystemStatus failed", t)
         }
     }
 

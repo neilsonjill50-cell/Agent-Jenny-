@@ -3,12 +3,15 @@ package com.example.data.prefs
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.diagnostics.CrashLogger
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "agent_jenny_prefs")
@@ -163,7 +166,12 @@ class SettingsStore(private val context: Context) {
         val HOVER_OVERLAY_ENABLED = booleanPreferencesKey("hover_overlay_enabled")
     }
 
-    val settings: Flow<AgentSettings> = context.applicationContext.dataStore.data.map { p ->
+    val settings: Flow<AgentSettings> = context.applicationContext.dataStore.data
+        .catch { err ->
+            CrashLogger.logError("SettingsStore", "DataStore read failed; using defaults", err)
+            emit(emptyPreferences())
+        }
+        .map { p ->
         val provider = runCatching {
             AiProvider.valueOf(p[Keys.PROVIDER] ?: AiProvider.GEMINI.name)
         }.getOrDefault(AiProvider.GEMINI)

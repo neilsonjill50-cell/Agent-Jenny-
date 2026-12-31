@@ -26,6 +26,7 @@ import android.widget.TextView
 import com.example.MainActivity
 import com.example.agent.PendingRiskPrompt
 import com.example.agent.RiskDecision
+import com.example.diagnostics.CrashLogger
 import kotlin.math.abs
 
 /**
@@ -55,22 +56,35 @@ class JennyOverlayService : Service() {
         super.onCreate()
         windowManager = getSystemService(WindowManager::class.java)
         instance = this
-        attachOverlay()
+        try {
+            attachOverlay()
+        } catch (t: Throwable) {
+            CrashLogger.logError("JennyOverlayService", "Failed to attach floating overlay", t)
+            stopSelf()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        updateUi(
-            status = currentStatus,
-            isRunning = currentRunning,
-            riskPrompt = currentRiskPrompt
-        )
+        try {
+            updateUi(
+                status = currentStatus,
+                isRunning = currentRunning,
+                riskPrompt = currentRiskPrompt
+            )
+        } catch (t: Throwable) {
+            CrashLogger.logError("JennyOverlayService", "Failed to update overlay UI", t)
+        }
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
         if (instance === this) instance = null
         rootView?.let { view ->
-            runCatching { windowManager?.removeView(view) }
+            try {
+                windowManager?.removeView(view)
+            } catch (t: Throwable) {
+                CrashLogger.logError("JennyOverlayService", "Failed to remove overlay view", t)
+            }
         }
         rootView = null
         super.onDestroy()
@@ -337,7 +351,13 @@ class JennyOverlayService : Service() {
         container.addView(panel)
 
         rootView = container
-        runCatching { windowManager?.addView(container, lp) }
+        try {
+            windowManager?.addView(container, lp)
+        } catch (t: Throwable) {
+            CrashLogger.logError("JennyOverlayService", "WindowManager.addView failed", t)
+            rootView = null
+            stopSelf()
+        }
     }
 
     private fun submitOverlayInput() {
@@ -451,21 +471,29 @@ class JennyOverlayService : Service() {
         var onVoiceTrigger: (() -> Unit)? = null
         var onRiskDecision: ((RiskDecision) -> Unit)? = null
 
-        fun canDrawOverlays(context: Context): Boolean =
+        fun canDrawOverlays(context: Context): Boolean = try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 Settings.canDrawOverlays(context)
             } else true
+        } catch (t: Throwable) {
+            CrashLogger.logError("JennyOverlayService", "canDrawOverlays check failed", t)
+            false
+        }
 
         fun show(context: Context) {
             if (!canDrawOverlays(context)) return
-            runCatching {
+            try {
                 context.startService(Intent(context, JennyOverlayService::class.java))
+            } catch (t: Throwable) {
+                CrashLogger.logError("JennyOverlayService", "Failed to start overlay service", t)
             }
         }
 
         fun hide(context: Context) {
-            runCatching {
+            try {
                 context.stopService(Intent(context, JennyOverlayService::class.java))
+            } catch (t: Throwable) {
+                CrashLogger.logError("JennyOverlayService", "Failed to stop overlay service", t)
             }
         }
 
@@ -475,7 +503,11 @@ class JennyOverlayService : Service() {
             currentRiskPrompt = riskPrompt
             instance?.let { svc ->
                 svc.rootView?.post {
-                    svc.updateUi(status, isRunning, riskPrompt)
+                    try {
+                        svc.updateUi(status, isRunning, riskPrompt)
+                    } catch (t: Throwable) {
+                        CrashLogger.logError("JennyOverlayService", "Overlay post updateUi failed", t)
+                    }
                 }
             }
         }

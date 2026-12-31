@@ -11,6 +11,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.core.content.ContextCompat
+import com.example.diagnostics.CrashLogger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,22 +49,34 @@ class WakeWordController(
     private var suspendedForSpeech = false
     private var awaitingCommand = false
     private var commandWindowExpiry = 0L
+    private var consecutiveHardErrors = 0
     private var restartRunnable: Runnable? = null
 
-    fun hasAudioPermission(): Boolean =
+    fun hasAudioPermission(): Boolean = try {
         ContextCompat.checkSelfPermission(
             appContext,
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
+    } catch (_: Throwable) {
+        false
+    }
+
+    private fun isRecognizerAvailable(): Boolean = try {
+        SpeechRecognizer.isRecognitionAvailable(appContext)
+    } catch (t: Throwable) {
+        CrashLogger.logError("WakeWordController", "isRecognitionAvailable failed", t)
+        false
+    }
 
     fun start() {
         mainHandler.post {
             enabled = true
+            consecutiveHardErrors = 0
             if (!hasAudioPermission()) {
                 _state.value = WakeState.PERMISSION_REQUIRED
                 return@post
             }
-            if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
+            if (!isRecognizerAvailable()) {
                 _state.value = WakeState.UNAVAILABLE
                 return@post
             }
@@ -81,6 +94,7 @@ class WakeWordController(
         mainHandler.post {
             enabled = false
             awaitingCommand = false
+            consecutiveHardErrors = 0
             cancelRestart()
             destroyRecognizer()
             _state.value = WakeState.OFF
@@ -107,7 +121,7 @@ class WakeWordController(
                 } else {
                     WakeState.STANDBY_LISTENING
                 }
-                scheduleRestart(220L)
+                scheduleRestart(250L)
             }
         }
     }
@@ -119,11 +133,12 @@ class WakeWordController(
                 _state.value = WakeState.PERMISSION_REQUIRED
                 return@post
             }
-            if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
+            if (!isRecognizerAvailable()) {
                 _state.value = WakeState.UNAVAILABLE
                 return@post
             }
             enabled = true
+            consecutiveHardErrors = 0
             awaitingCommand = true
             commandWindowExpiry = System.currentTimeMillis() + COMMAND_WINDOW_MS
             _state.value = WakeState.AWAKE_LISTENING_COMMAND
@@ -138,10 +153,14 @@ class WakeWordController(
 
     private fun beginListeningSession() {
         if (!enabled || suspendedForSpeech || !hasAudioPermission()) return
+        if (!isRecognizerAvailable()) {
+            _state.value = WakeState.UNAVAILABLE
+            return
+        }
         cancelRestart()
         destroyRecognizer()
 
-        runCatching {
+        try {
             val sr = SpeechRecognizer.createSpeechRecognizer(appContext)
             recognizer = sr
             sr.setRecognitionListener(listener)
@@ -161,8 +180,15 @@ class WakeWordController(
                 }
             }
             sr.startListening(intent)
-        }.onFailure {
-            scheduleRestart(1200L)
+        } catch (t: Throwable) {
+            CrashLogger.logError("WakeWordController", "Failed to start SpeechRecognizer session", t)
+            consecutiveHardErrors += 1
+            if (consecutiveHardErrors >= 4) {
+                enabled = false
+                _state.value = WakeState.UNAVAILABLE
+            } else {
+                scheduleRestart(1800L)
+            }
         }
     }
 
@@ -179,16 +205,26 @@ class WakeWordController(
     }
 
     private fun destroyRecognizer() {
-        runCatching {
+        try {
             recognizer?.stopListening()
+        } catch (_: Throwable) {
+        }
+        try {
             recognizer?.cancel()
+        } catch (_: Throwable) {
+        }
+        try {
             recognizer?.destroy()
+        } catch (_: Throwable) {
         }
         recognizer = null
     }
 
     private val listener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) = Unit
+        override fun onReadyForSpeech(params: Bundle?) {
+            consecutiveHardErrors = 0
+        }
+
         override fun onBeginningOfSpeech() = Unit
         override fun onRmsChanged(rmsdB: Float) = Unit
         override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -196,23 +232,32 @@ class WakeWordController(
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
 
         override fun onPartialResults(partialResults: Bundle?) {
-            val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
-            val top = matches.firstOrNull()?.trim().orEmpty()
-            if (top.isNotBlank()) {
-                _lastHeard.value = top
-                if (!awaitingCommand && matchWakePhrase(top) != null) {
-                    // Wait for final utterance if it already looks like a one-shot command
-                    _state.value = WakeState.AWAKE_LISTENING_COMMAND
+            try {
+                val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                val top = matches.firstOrNull()?.trim().orEmpty()
+                if (top.isNotBlank()) {
+                    _lastHeard.value = top
+                    if (!awaitingCommand && matchWakePhrase(top) != null) {
+                        // Wait for final utterance if it already looks like a one-shot command
+                        _state.value = WakeState.AWAKE_LISTENING_COMMAND
+                    }
                 }
+            } catch (t: Throwable) {
+                CrashLogger.logError("WakeWordController", "onPartialResults error", t)
             }
         }
 
         override fun onResults(results: Bundle?) {
-            val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
-            val text = matches.firstOrNull()?.trim().orEmpty()
-            if (text.isNotBlank()) {
-                _lastHeard.value = text
-                handleTranscript(matches)
+            try {
+                consecutiveHardErrors = 0
+                val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                val text = matches.firstOrNull()?.trim().orEmpty()
+                if (text.isNotBlank()) {
+                    _lastHeard.value = text
+                    handleTranscript(matches)
+                }
+            } catch (t: Throwable) {
+                CrashLogger.logError("WakeWordController", "onResults error", t)
             }
             if (enabled && !suspendedForSpeech) {
                 val nextDelay = if (awaitingCommand) 280L else 380L
@@ -231,9 +276,28 @@ class WakeWordController(
                     return
                 }
                 SpeechRecognizer.ERROR_NO_MATCH,
-                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 320L
-                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 1100L
-                else -> 900L
+                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                    consecutiveHardErrors = 0
+                    350L
+                }
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 1200L
+                SpeechRecognizer.ERROR_CLIENT -> {
+                    consecutiveHardErrors += 1
+                    1500L
+                }
+                else -> {
+                    consecutiveHardErrors += 1
+                    1200L
+                }
+            }
+            if (consecutiveHardErrors >= 6) {
+                CrashLogger.logError(
+                    "WakeWordController",
+                    "Stopped wake-word loop after repeated SpeechRecognizer errors (last code=$error)."
+                )
+                enabled = false
+                _state.value = WakeState.UNAVAILABLE
+                return
             }
             if (enabled && !suspendedForSpeech) {
                 scheduleRestart(delay)
