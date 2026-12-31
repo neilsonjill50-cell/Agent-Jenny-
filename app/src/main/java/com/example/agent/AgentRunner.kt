@@ -24,7 +24,9 @@ class AgentRunner(
     private val repository: AgentRepository,
     private val phoneTools: PhoneTools,
     private val voiceSpeaker: VoiceSpeaker,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val maxScreenshotSteps: Int = 2,
+    private val maxStoredMessages: Int = 160
 ) {
     private val _isRunning = MutableStateFlow(false)
     val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
@@ -113,7 +115,7 @@ class AgentRunner(
                     val screenText = snapshot?.compressedText
                         ?: "(AccessibilityService not connected — only native PhoneTools like open_app, device_status, alarm, timer, calendar, web_search, clipboard, and memory are available.)"
 
-                    val screenshot = if (a11y != null && settings.attachScreenshots && step <= 4) {
+                    var screenshot = if (a11y != null && settings.attachScreenshots && step <= maxScreenshotSteps) {
                         runCatching { a11y.captureScreenshotBase64() }.getOrNull()
                     } else null
 
@@ -152,6 +154,8 @@ class AgentRunner(
                             expectJson = true
                         )
                     )
+                    // Release base64 screenshot immediately so low-RAM devices can GC it during tool execution
+                    screenshot = null
 
                     val rawReply = result.getOrElse { err ->
                         val msg = "I hit an error contacting ${settings.provider.displayName}: ${err.message ?: "Unknown error"}"
@@ -270,7 +274,10 @@ class AgentRunner(
                         detailJson = stepJson
                     )
 
-                    trace += "Step $step: ${turn.action}($targetDesc) -> ${outcome.getOrElse { "ERROR: ${it.message}" }.take(180)}"
+                    trace += "Step $step: ${turn.action}($targetDesc) -> ${outcome.getOrElse { "ERROR: ${it.message}" }.take(140)}"
+                    while (trace.size > 8) {
+                        trace.removeAt(0)
+                    }
                     delay(450L)
                 }
 
@@ -278,6 +285,7 @@ class AgentRunner(
                 repository.addMessage(role = "assistant", content = limitMsg)
                 if (settings.autoSpeakReplies) voiceSpeaker.speak(limitMsg)
             } finally {
+                runCatching { repository.pruneOldMessages(maxStoredMessages) }
                 queuedInstructions.clear()
                 _lastSteerNote.value = ""
                 _isRunning.value = false

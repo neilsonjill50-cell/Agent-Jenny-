@@ -1,6 +1,7 @@
 package com.example.agent
 
 import android.graphics.Rect
+import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
 
 data class CompressedNode(
@@ -38,7 +39,7 @@ data class CompressedNode(
             if (isPassword) add("PASSWORD")
         }.joinToString(",")
         val flagPart = if (flags.isNotEmpty()) " ($flags)" else ""
-        val cleanText = label.replace("\n", " ").take(64)
+        val cleanText = label.replace("\n", " ").take(56)
         return "[$index] $className \"$cleanText\"$flagPart @ (${centerX},${centerY})"
     }
 }
@@ -65,20 +66,27 @@ data class ScreenSnapshot(
  * token-efficient list modeled after OpenPhoneUse's TreeCompressor.
  */
 object TreeCompressor {
-    private const val MAX_NODES = 85
+    private const val DEFAULT_MAX_NODES = 64
+    private const val DEFAULT_MAX_DEPTH = 20
 
-    fun compress(root: AccessibilityNodeInfo?, packageName: String): ScreenSnapshot {
+    fun compress(
+        root: AccessibilityNodeInfo?,
+        packageName: String,
+        maxNodes: Int = DEFAULT_MAX_NODES,
+        maxDepth: Int = DEFAULT_MAX_DEPTH
+    ): ScreenSnapshot {
         if (root == null) return ScreenSnapshot(packageName, emptyList())
-        val collected = mutableListOf<CompressedNode>()
+        val collected = ArrayList<CompressedNode>(minOf(maxNodes, 32))
         var nextIndex = 1
+        val shouldRecycle = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
 
         fun traverse(node: AccessibilityNodeInfo?, depth: Int) {
-            if (node == null || depth > 28 || collected.size >= MAX_NODES) return
+            if (node == null || depth > maxDepth || collected.size >= maxNodes) return
             if (!node.isVisibleToUser) return
 
-            val text = node.text?.toString()?.trim().orEmpty()
-            val desc = node.contentDescription?.toString()?.trim().orEmpty()
-            val viewId = node.viewIdResourceName?.trim().orEmpty()
+            val text = node.text?.toString()?.trim()?.take(80).orEmpty()
+            val desc = node.contentDescription?.toString()?.trim()?.take(80).orEmpty()
+            val viewId = node.viewIdResourceName?.trim()?.take(80).orEmpty()
             val bounds = Rect().also { node.getBoundsInScreen(it) }
             val hasSize = bounds.width() > 4 && bounds.height() > 4
 
@@ -104,9 +112,18 @@ object TreeCompressor {
                 )
             }
 
-            for (i in 0 until node.childCount) {
-                traverse(node.getChild(i), depth + 1)
-                if (collected.size >= MAX_NODES) break
+            val count = node.childCount
+            for (i in 0 until count) {
+                val child = runCatching { node.getChild(i) }.getOrNull() ?: continue
+                try {
+                    traverse(child, depth + 1)
+                } finally {
+                    if (shouldRecycle) {
+                        @Suppress("DEPRECATION")
+                        runCatching { child.recycle() }
+                    }
+                }
+                if (collected.size >= maxNodes) break
             }
         }
 

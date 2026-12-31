@@ -10,8 +10,11 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ChatMessageDao {
-    @Query("SELECT * FROM chat_messages ORDER BY timestamp ASC, id ASC")
-    fun observeMessages(): Flow<List<ChatMessageEntity>>
+    @Query(
+        "SELECT * FROM (SELECT * FROM chat_messages ORDER BY timestamp DESC, id DESC LIMIT :limit) " +
+            "ORDER BY timestamp ASC, id ASC"
+    )
+    fun observeMessages(limit: Int = 100): Flow<List<ChatMessageEntity>>
 
     @Query("SELECT * FROM chat_messages ORDER BY timestamp DESC, id DESC LIMIT :limit")
     suspend fun getRecentMessages(limit: Int): List<ChatMessageEntity>
@@ -21,6 +24,12 @@ interface ChatMessageDao {
 
     @Query("UPDATE chat_messages SET detailJson = :detailJson WHERE id = :id")
     suspend fun updateDetail(id: Long, detailJson: String)
+
+    @Query(
+        "DELETE FROM chat_messages WHERE id NOT IN " +
+            "(SELECT id FROM chat_messages ORDER BY timestamp DESC, id DESC LIMIT :keepCount)"
+    )
+    suspend fun pruneOldMessages(keepCount: Int)
 
     @Query("DELETE FROM chat_messages")
     suspend fun clearAll()
@@ -52,10 +61,10 @@ interface RoutineDao {
 
 @Dao
 interface MemoryDao {
-    @Query("SELECT * FROM memories ORDER BY confirmed DESC, updatedAt DESC")
+    @Query("SELECT * FROM memories ORDER BY confirmed DESC, updatedAt DESC LIMIT 120")
     fun observeMemories(): Flow<List<MemoryEntity>>
 
-    @Query("SELECT * FROM memories WHERE confirmed = 1 ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM memories WHERE confirmed = 1 ORDER BY updatedAt DESC LIMIT 30")
     suspend fun getConfirmedMemories(): List<MemoryEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

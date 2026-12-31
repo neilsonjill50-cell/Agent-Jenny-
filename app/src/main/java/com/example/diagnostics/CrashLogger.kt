@@ -148,7 +148,18 @@ object CrashLogger {
             info.versionName ?: "unknown"
         }.getOrDefault("unknown")
 
-        return "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · v$versionName"
+        val limits = MemoryProfile.get(context)
+        val ramLabel = if (limits.totalRamMb > 0) {
+            "${"%.1f".format(Locale.US, limits.totalRamMb / 1024.0f)} GB RAM"
+        } else {
+            ""
+        }
+        val modeLabel = if (limits.isCompactDevice) "Compact" else "Standard"
+        return buildString {
+            append("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · v$versionName")
+            if (ramLabel.isNotBlank()) append(" · $ramLabel")
+            append(" · $modeLabel")
+        }
     }
 
     private fun recordFatalCrash(context: Context, thread: Thread, throwable: Throwable) {
@@ -180,10 +191,11 @@ object CrashLogger {
     }
 
     private fun appendToLogUnsafe(context: Context, entry: String) {
+        val maxBytes = MemoryProfile.get(context).maxLogBytes.coerceAtMost(MAX_LOG_BYTES)
         val file = File(context.filesDir, LOG_FILE_NAME)
-        if (file.exists() && file.length() > MAX_LOG_BYTES) {
+        if (file.exists() && file.length() > maxBytes) {
             val existing = runCatching { file.readText(Charsets.UTF_8) }.getOrDefault("")
-            val trimmed = existing.takeLast((MAX_LOG_BYTES / 2).toInt())
+            val trimmed = existing.takeLast((maxBytes / 2).toInt())
             file.writeText("... (older entries trimmed)\n$trimmed", Charsets.UTF_8)
         }
         file.appendText(entry, Charsets.UTF_8)

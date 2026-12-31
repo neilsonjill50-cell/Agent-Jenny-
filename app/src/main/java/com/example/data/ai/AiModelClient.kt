@@ -5,6 +5,8 @@ import com.example.data.prefs.AiProvider
 import com.example.data.security.SecretBox
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -28,12 +30,21 @@ enum class KeySource { SECRET_BOX, BUILD_CONFIG, NONE }
  */
 class AiModelClient(private val secretBox: SecretBox) {
     private val client = OkHttpClient.Builder()
+        .dispatcher(Dispatcher().apply {
+            maxRequests = 4
+            maxRequestsPerHost = 2
+        })
+        .connectionPool(ConnectionPool(2, 30, TimeUnit.SECONDS))
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
         .build()
 
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
+
+    fun evictIdleConnections() {
+        runCatching { client.connectionPool.evictAll() }
+    }
 
     fun resolveKeyAndSource(provider: AiProvider): Pair<String, KeySource> {
         val stored = secretBox.getSecret(provider.secretKeyName).trim()

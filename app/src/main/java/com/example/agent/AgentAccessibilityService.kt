@@ -12,6 +12,7 @@ import android.util.Base64
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.example.diagnostics.MemoryProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,15 +52,29 @@ class AgentAccessibilityService : AccessibilityService() {
     }
 
     fun captureScreenTree(): ScreenSnapshot {
-        val root = rootInActiveWindow
+        val limits = MemoryProfile.get(this)
+        val root = runCatching { rootInActiveWindow }.getOrNull()
         val pkg = root?.packageName?.toString() ?: _currentPackage.value
-        val snapshot = TreeCompressor.compress(root, pkg)
+        val snapshot = try {
+            TreeCompressor.compress(
+                root = root,
+                packageName = pkg,
+                maxNodes = limits.maxTreeNodes,
+                maxDepth = limits.maxTreeDepth
+            )
+        } finally {
+            if (root != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                @Suppress("DEPRECATION")
+                runCatching { root.recycle() }
+            }
+        }
         _lastSnapshot.value = snapshot
         return snapshot
     }
 
     suspend fun captureScreenshotBase64(): String? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val limits = MemoryProfile.get(this)
         return suspendCancellableCoroutine { cont ->
             runCatching {
                 takeScreenshot(
@@ -68,19 +83,32 @@ class AgentAccessibilityService : AccessibilityService() {
                     object : TakeScreenshotCallback {
                         override fun onSuccess(result: ScreenshotResult) {
                             val b64 = runCatching {
-                                val hw = Bitmap.wrapHardwareBuffer(
-                                    result.hardwareBuffer,
-                                    result.colorSpace
-                                )
-                                val sw = hw?.copy(Bitmap.Config.ARGB_8888, false)
-                                result.hardwareBuffer.close()
-                                if (sw == null) return@runCatching null
-                                val scaled = scaleDown(sw, 720)
-                                val out = ByteArrayOutputStream()
-                                scaled.compress(Bitmap.CompressFormat.JPEG, 70, out)
-                                if (scaled !== sw) scaled.recycle()
-                                sw.recycle()
-                                Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                                val buffer = result.hardwareBuffer
+                                var hw: Bitmap? = null
+                                var sw: Bitmap? = null
+                                var scaled: Bitmap? = null
+                                try {
+                                    hw = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
+                                    val copyConfig = if (limits.isCompactDevice) {
+                                        Bitmap.Config.RGB_565
+                                    } else {
+                                        Bitmap.Config.ARGB_8888
+                                    }
+                                    sw = hw?.copy(copyConfig, false) ?: return@runCatching null
+                                    scaled = scaleDown(sw, limits.screenshotMaxWidth)
+                                    val out = ByteArrayOutputStream(16_384)
+                                    scaled.compress(
+                                        Bitmap.CompressFormat.JPEG,
+                                        limits.screenshotJpegQuality,
+                                        out
+                                    )
+                                    Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                                } finally {
+                                    if (scaled != null && scaled !== sw) scaled.recycle()
+                                    sw?.recycle()
+                                    if (hw != null && hw !== sw) hw.recycle()
+                                    runCatching { buffer.close() }
+                                }
                             }.getOrNull()
                             if (cont.isActive) cont.resume(b64)
                         }

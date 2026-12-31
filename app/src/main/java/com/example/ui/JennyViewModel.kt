@@ -24,8 +24,10 @@ import com.example.data.prefs.AgentSettings
 import com.example.data.prefs.AiProvider
 import com.example.data.prefs.ModelInfo
 import com.example.data.prefs.SettingsStore
+import com.example.JennyApplication
 import com.example.data.security.SecretBox
 import com.example.diagnostics.CrashLogger
+import com.example.diagnostics.MemoryProfile
 import com.example.overlay.JennyOverlayService
 import com.example.ui.theme.ThemeMode
 import com.example.voice.JennyVoiceService
@@ -52,8 +54,9 @@ data class ConnectionTestState(
 
 class JennyViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
+    private val memoryLimits = MemoryProfile.get(appContext)
     private val db = AppDatabase.getInstance(appContext)
-    private val repository = AgentRepository(db)
+    private val repository = AgentRepository(db, visibleMessageLimit = memoryLimits.maxVisibleMessages)
     private val secretBox = SecretBox(appContext)
     private val settingsStore = SettingsStore(appContext)
     val phoneTools = PhoneTools(appContext)
@@ -65,7 +68,9 @@ class JennyViewModel(application: Application) : AndroidViewModel(application) {
         repository = repository,
         phoneTools = phoneTools,
         voiceSpeaker = voiceSpeaker,
-        scope = viewModelScope
+        scope = viewModelScope,
+        maxScreenshotSteps = memoryLimits.maxScreenshotSteps,
+        maxStoredMessages = memoryLimits.maxStoredMessages
     )
 
     private val wakeWordController = WakeWordController(
@@ -185,8 +190,17 @@ class JennyViewModel(application: Application) : AndroidViewModel(application) {
     private val _errorLogText = MutableStateFlow("")
     val errorLogText: StateFlow<String> = _errorLogText.asStateFlow()
 
+    private val trimMemoryCallback: () -> Unit = {
+        _installedApps.value = emptyList()
+        _inspectedSnapshot.value = null
+        _liveModelsByProvider.value = emptyMap()
+        _suggestedRoutines.value = emptyList()
+        aiClient.evictIdleConnections()
+    }
+
     init {
         CrashLogger.install(appContext)
+        (appContext as? JennyApplication)?.registerTrimListener(trimMemoryCallback)
         _unseenCrashReport.value = CrashLogger.getUnseenCrash(appContext)
         _errorLogText.value = CrashLogger.readLog(appContext)
         refreshSystemStatus()
@@ -332,7 +346,7 @@ class JennyViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadInstalledApps() {
         viewModelScope.launch {
-            _installedApps.value = phoneTools.listInstalledApps(80)
+            _installedApps.value = phoneTools.listInstalledApps(memoryLimits.maxInstalledApps)
         }
     }
 
@@ -678,6 +692,8 @@ class JennyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        (appContext as? JennyApplication)?.unregisterTrimListener(trimMemoryCallback)
+        aiClient.evictIdleConnections()
         JennyVoiceService.onStopRequested = null
         JennyOverlayService.onInstructionSubmitted = null
         JennyOverlayService.onStopRequested = null

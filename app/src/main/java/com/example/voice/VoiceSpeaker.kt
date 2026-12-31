@@ -5,6 +5,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import com.example.diagnostics.CrashLogger
+import com.example.diagnostics.MemoryProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -138,7 +139,8 @@ class VoiceSpeaker(context: Context) {
                     .thenBy { it.name.orEmpty() }
             )
 
-            _availableVoices.value = sortedVoices.take(24).mapNotNull { voice ->
+            val maxVoices = MemoryProfile.get(appContext).maxVoicesListed
+            _availableVoices.value = sortedVoices.take(maxVoices).mapNotNull { voice ->
                 try {
                     val vName = voice.name ?: return@mapNotNull null
                     val vLocale = voice.locale ?: deviceLocale

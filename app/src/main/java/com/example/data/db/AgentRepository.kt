@@ -2,8 +2,12 @@ package com.example.data.db
 
 import kotlinx.coroutines.flow.Flow
 
-class AgentRepository(private val db: AppDatabase) {
-    val messages: Flow<List<ChatMessageEntity>> = db.chatMessageDao().observeMessages()
+class AgentRepository(
+    private val db: AppDatabase,
+    visibleMessageLimit: Int = 100
+) {
+    val messages: Flow<List<ChatMessageEntity>> =
+        db.chatMessageDao().observeMessages(visibleMessageLimit)
     val routines: Flow<List<RoutineEntity>> = db.routineDao().observeRoutines()
     val memories: Flow<List<MemoryEntity>> = db.memoryDao().observeMemories()
 
@@ -23,8 +27,11 @@ class AgentRepository(private val db: AppDatabase) {
     suspend fun updateMessageDetail(id: Long, detailJson: String) =
         db.chatMessageDao().updateDetail(id, detailJson)
 
-    suspend fun getRecentMessages(limit: Int = 24): List<ChatMessageEntity> =
+    suspend fun getRecentMessages(limit: Int = 16): List<ChatMessageEntity> =
         db.chatMessageDao().getRecentMessages(limit).reversed()
+
+    suspend fun pruneOldMessages(keepCount: Int) =
+        db.chatMessageDao().pruneOldMessages(keepCount)
 
     suspend fun clearMessages() = db.chatMessageDao().clearAll()
 

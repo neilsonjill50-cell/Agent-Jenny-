@@ -72,9 +72,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -82,7 +82,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.agent.PendingRiskPrompt
 import com.example.agent.RiskDecision
@@ -569,9 +568,6 @@ private fun JennyWelcomeState(
     onRunLocalTool: (String) -> Unit
 ) {
     val sem = LocalSemanticColors.current
-    val previewPainter = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_agent_hero_1798189790034)
-    } else null
 
     Column(
         modifier = Modifier
@@ -579,7 +575,7 @@ private fun JennyWelcomeState(
             .padding(top = 6.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Editorial hero card with generated illustration
+        // Editorial hero card with compact bundled illustration
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = Color(0xFF111113),
@@ -591,11 +587,9 @@ private fun JennyWelcomeState(
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
             ) {
-                AsyncImage(
-                    model = R.drawable.img_agent_hero_1798189790034,
+                Image(
+                    painter = painterResource(R.drawable.img_agent_hero_1798189790034),
                     contentDescription = "Agent Jenny visual interface banner",
-                    placeholder = previewPainter,
-                    error = previewPainter,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
